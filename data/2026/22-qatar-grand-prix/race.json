@@ -1,0 +1,295 @@
+{
+  "format": 2,
+  "year": 2026,
+  "round": 22,
+  "event": "Qatar Grand Prix",
+  "session": "Race",
+  "total_laps": 57,
+  "order": [
+    "ANT",
+    "RUS",
+    "PIA",
+    "VER",
+    "NOR",
+    "HAM",
+    "LEC",
+    "HAD",
+    "LAW",
+    "BOR",
+    "BEA",
+    "HUL",
+    "COL",
+    "GAS",
+    "SAI",
+    "CAM",
+    "ALB",
+    "PER",
+    "BOT",
+    "ALO",
+    "STR",
+    "LIN"
+  ],
+  "corners": [
+    {
+      "Number": 1,
+      "Letter": "",
+      "Distance": 784.3966790557134
+    },
+    {
+      "Number": 2,
+      "Letter": "",
+      "Distance": 1065.4235872157135
+    },
+    {
+      "Number": 3,
+      "Letter": "",
+      "Distance": 1297.6219390459983
+    },
+    {
+      "Number": 4,
+      "Letter": "",
+      "Distance": 1719.8049485127137
+    },
+    {
+      "Number": 5,
+      "Letter": "",
+      "Distance": 1871.2699817866346
+    },
+    {
+      "Number": 6,
+      "Letter": "",
+      "Distance": 2172.5382102733265
+    },
+    {
+      "Number": 7,
+      "Letter": "",
+      "Distance": 2579.5141871415362
+    },
+    {
+      "Number": 8,
+      "Letter": "",
+      "Distance": 2777.7450575513294
+    },
+    {
+      "Number": 9,
+      "Letter": "",
+      "Distance": 2900.1313354463664
+    },
+    {
+      "Number": 10,
+      "Letter": "",
+      "Distance": 3129.8966305254953
+    },
+    {
+      "Number": 11,
+      "Letter": "",
+      "Distance": 3438.738295650859
+    },
+    {
+      "Number": 12,
+      "Letter": "",
+      "Distance": 3735.4227849525146
+    },
+    {
+      "Number": 13,
+      "Letter": "",
+      "Distance": 3945.154078091519
+    },
+    {
+      "Number": 14,
+      "Letter": "",
+      "Distance": 4150.571989243253
+    },
+    {
+      "Number": 15,
+      "Letter": "",
+      "Distance": 4445.659989507188
+    },
+    {
+      "Number": 16,
+      "Letter": "",
+      "Distance": 4922.0574336085265
+    }
+  ],
+  "map_corners": [
+    {
+      "Label": "1",
+      "X": -662.1,
+      "Y": -77.5
+    },
+    {
+      "Label": "2",
+      "X": -561.6,
+      "Y": 106.7
+    },
+    {
+      "Label": "3",
+      "X": -644.6,
+      "Y": 277.4
+    },
+    {
+      "Label": "4",
+      "X": -756.2,
+      "Y": 605.1
+    },
+    {
+      "Label": "5",
+      "X": -672.7,
+      "Y": 629.5
+    },
+    {
+      "Label": "6",
+      "X": -538.0,
+      "Y": 471.3
+    },
+    {
+      "Label": "7",
+      "X": -392.8,
+      "Y": 731.4
+    },
+    {
+      "Label": "8",
+      "X": -251.7,
+      "Y": 657.2
+    },
+    {
+      "Label": "9",
+      "X": -262.1,
+      "Y": 512.8
+    },
+    {
+      "Label": "10",
+      "X": -197.0,
+      "Y": 350.1
+    },
+    {
+      "Label": "11",
+      "X": 63.5,
+      "Y": 420.0
+    },
+    {
+      "Label": "12",
+      "X": 185.8,
+      "Y": 678.6
+    },
+    {
+      "Label": "13",
+      "X": 320.2,
+      "Y": 685.3
+    },
+    {
+      "Label": "14",
+      "X": 389.1,
+      "Y": 558.4
+    },
+    {
+      "Label": "15",
+      "X": 311.2,
+      "Y": 299.4
+    },
+    {
+      "Label": "16",
+      "X": 425.8,
+      "Y": -79.1
+    }
+  ],
+  "driver_styles": {
+    "ANT": {
+      "color": "#00d7b6",
+      "linestyle": "solid"
+    },
+    "RUS": {
+      "color": "#00d7b6",
+      "linestyle": "dashed"
+    },
+    "PIA": {
+      "color": "#f47600",
+      "linestyle": "solid"
+    },
+    "VER": {
+      "color": "#4781d7",
+      "linestyle": "solid"
+    },
+    "NOR": {
+      "color": "#f47600",
+      "linestyle": "dashed"
+    },
+    "HAM": {
+      "color": "#ed1131",
+      "linestyle": "solid"
+    },
+    "LEC": {
+      "color": "#ed1131",
+      "linestyle": "dashed"
+    },
+    "HAD": {
+      "color": "#4781d7",
+      "linestyle": "dashed"
+    },
+    "LAW": {
+      "color": "#6c98ff",
+      "linestyle": "solid"
+    },
+    "BOR": {
+      "color": "#f50537",
+      "linestyle": "solid"
+    },
+    "BEA": {
+      "color": "#9c9fa2",
+      "linestyle": "solid"
+    },
+    "HUL": {
+      "color": "#f50537",
+      "linestyle": "dashed"
+    },
+    "COL": {
+      "color": "#00a1e8",
+      "linestyle": "solid"
+    },
+    "GAS": {
+      "color": "#00a1e8",
+      "linestyle": "dashed"
+    },
+    "SAI": {
+      "color": "#1868db",
+      "linestyle": "solid"
+    },
+    "CAM": {
+      "color": "#9c9fa2",
+      "linestyle": "dashed"
+    },
+    "ALB": {
+      "color": "#1868db",
+      "linestyle": "dashed"
+    },
+    "PER": {
+      "color": "#909090",
+      "linestyle": "solid"
+    },
+    "BOT": {
+      "color": "#909090",
+      "linestyle": "dashed"
+    },
+    "ALO": {
+      "color": "#229971",
+      "linestyle": "solid"
+    },
+    "STR": {
+      "color": "#229971",
+      "linestyle": "dashed"
+    },
+    "LIN": {
+      "color": "#6c98ff",
+      "linestyle": "dashed"
+    }
+  },
+  "compound_colors": {
+    "SOFT": "#da291c",
+    "MEDIUM": "#ffd12e",
+    "HARD": "#f0f0ec",
+    "INTERMEDIATE": "#43b02a",
+    "WET": "#0067ad",
+    "UNKNOWN": "#00ffff",
+    "TEST-UNKNOWN": "#434649"
+  }
+}
