@@ -132,7 +132,8 @@ def sync_sessions(
     load=openf1.load_session,
 ) -> int:
     schedule = races.event_schedule(year)
-    events = find_events(year, names) if names else races.race_calendar(year)["EventName"].tolist()
+    # Not race_calendar: it waits for the race to start, which is too late for the forecast.
+    events = find_events(year, names) if names else schedule["EventName"].tolist()
     saved = races.saved_sessions()
     saved = saved[saved["Year"] == year]
     already_saved = set(zip(saved["EventName"], saved["Session"], strict=True))
