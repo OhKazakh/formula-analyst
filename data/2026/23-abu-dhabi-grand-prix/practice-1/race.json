@@ -1,0 +1,133 @@
+{
+  "format": 2,
+  "year": 2026,
+  "round": 23,
+  "event": "Abu Dhabi Grand Prix",
+  "session": "Practice 1",
+  "total_laps": 29,
+  "order": [
+    "VER",
+    "LEC",
+    "HAM",
+    "PIA",
+    "IWA",
+    "ANT",
+    "VES",
+    "NOR",
+    "BEA",
+    "GAS",
+    "SAI",
+    "LIN",
+    "BOR",
+    "HUL",
+    "COL",
+    "LAW",
+    "ALB",
+    "CAM",
+    "PER",
+    "VAN",
+    "CRA",
+    "BOT"
+  ],
+  "corners": [],
+  "map_corners": [],
+  "driver_styles": {
+    "VER": {
+      "color": "#4781d7",
+      "linestyle": "solid"
+    },
+    "LEC": {
+      "color": "#ed1131",
+      "linestyle": "solid"
+    },
+    "HAM": {
+      "color": "#ed1131",
+      "linestyle": "dashed"
+    },
+    "PIA": {
+      "color": "#f47600",
+      "linestyle": "solid"
+    },
+    "IWA": {
+      "color": "#4781d7",
+      "linestyle": "dashed"
+    },
+    "ANT": {
+      "color": "#00d7b6",
+      "linestyle": "solid"
+    },
+    "VES": {
+      "color": "#00d7b6",
+      "linestyle": "dashed"
+    },
+    "NOR": {
+      "color": "#f47600",
+      "linestyle": "dashed"
+    },
+    "BEA": {
+      "color": "#9c9fa2",
+      "linestyle": "solid"
+    },
+    "GAS": {
+      "color": "#00a1e8",
+      "linestyle": "solid"
+    },
+    "SAI": {
+      "color": "#1868db",
+      "linestyle": "solid"
+    },
+    "LIN": {
+      "color": "#6c98ff",
+      "linestyle": "solid"
+    },
+    "BOR": {
+      "color": "#f50537",
+      "linestyle": "solid"
+    },
+    "HUL": {
+      "color": "#f50537",
+      "linestyle": "dashed"
+    },
+    "COL": {
+      "color": "#00a1e8",
+      "linestyle": "dashed"
+    },
+    "LAW": {
+      "color": "#6c98ff",
+      "linestyle": "dashed"
+    },
+    "ALB": {
+      "color": "#1868db",
+      "linestyle": "dashed"
+    },
+    "CAM": {
+      "color": "#9c9fa2",
+      "linestyle": "dashed"
+    },
+    "PER": {
+      "color": "#909090",
+      "linestyle": "solid"
+    },
+    "VAN": {
+      "color": "#229971",
+      "linestyle": "solid"
+    },
+    "CRA": {
+      "color": "#229971",
+      "linestyle": "dashed"
+    },
+    "BOT": {
+      "color": "#909090",
+      "linestyle": "dashed"
+    }
+  },
+  "compound_colors": {
+    "SOFT": "#da291c",
+    "MEDIUM": "#ffd12e",
+    "HARD": "#f0f0ec",
+    "INTERMEDIATE": "#43b02a",
+    "WET": "#0067ad",
+    "UNKNOWN": "#00ffff",
+    "TEST-UNKNOWN": "#434649"
+  }
+}
