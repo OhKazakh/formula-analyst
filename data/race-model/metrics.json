@@ -1,14 +1,14 @@
 {
-  "races": 195,
+  "races": 196,
   "folds": 5,
   "model": {
-    "winner": 0.523,
-    "podium": 0.665,
+    "winner": 0.531,
+    "podium": 0.668,
     "position_error": 3.39
   },
   "qualifying": {
-    "winner": 0.549,
-    "podium": 0.667,
+    "winner": 0.546,
+    "podium": 0.665,
     "position_error": 3.45
   }
 }

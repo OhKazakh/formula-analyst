@@ -1,13 +1,13 @@
 {
-  "laps": 132192,
-  "stints": 6755,
-  "races": 168,
+  "laps": 132987,
+  "stints": 6796,
+  "races": 169,
   "first_season": 2019,
   "last_season": 2026,
   "folds": 5,
   "mae": {
-    "model": 0.59,
+    "model": 0.599,
     "baseline": 0.634,
-    "no_wear": 0.754
+    "no_wear": 0.756
   }
 }
