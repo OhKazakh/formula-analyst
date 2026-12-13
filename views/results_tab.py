@@ -11,10 +11,6 @@ BADGE = st.column_config.ImageColumn(" ", width=44)
 COMPUTER_GAP = "vs computer"
 
 
-def lap_time(seconds: float) -> str:
-    return "" if pd.isna(seconds) else analysis.format_seconds(seconds)
-
-
 def gap_text(gap: float) -> str:
     if pd.isna(gap):
         return ""
@@ -68,7 +64,8 @@ def perfect_lap_text(laps: pd.DataFrame, fastest: float) -> str:
     owners = ", ".join(f"S{row.Sector} {row.Driver}" for row in perfect.itertuples())
     return (
         f"The **perfect lap**, the session's fastest three sectors joined up ({owners}), is "
-        f"{lap_time(total)}: {fastest - total:.3f} s quicker than the fastest lap anyone drove."
+        f"{analysis.format_seconds(total)}: {fastest - total:.3f} s quicker than the fastest lap "
+        "anyone drove."
     )
 
 
@@ -103,7 +100,7 @@ def qualifying_tab(race: races.Race, bundle_version: str) -> None:
         return
     pole = results.iloc[0]
     second = results.iloc[1] if len(results) > 1 else None
-    text = f"**{pole['Driver']}** took pole with {lap_time(pole['Best'])}"
+    text = f"**{pole['Driver']}** took pole with {analysis.format_seconds(pole['Best'])}"
     if second is not None and pd.notna(second["Gap"]):
         text += f", {second['Gap']:.3f} s ahead of {second['Driver']}"
     st.markdown(text + ".")
@@ -121,7 +118,7 @@ def qualifying_tab(race: races.Race, bundle_version: str) -> None:
             "Pos": results["Position"],
             "Badge": team_badges(race, results),
             "Driver": results["Driver"],
-            **{label: results[label].map(lap_time) for label in labels},
+            **{label: results[label].map(analysis.format_seconds) for label in labels},
             "Gap": results["Gap"].map(gap_text),
         }
     )
@@ -169,8 +166,8 @@ def computer_section(
         {
             "Badge": team_badges(race, results),
             "Driver": results["Driver"],
-            "Best lap": best.map(lap_time),
-            "Computer lap": computer.map(lap_time),
+            "Best lap": best.map(analysis.format_seconds),
+            "Computer lap": computer.map(analysis.format_seconds),
             COMPUTER_GAP: versus.map(signed),
         }
     ).loc[order]
@@ -198,7 +195,7 @@ def practice_tab(race: races.Race) -> None:
         st.info("No lap times were set in this session.")
         return
     first = results.iloc[0]
-    text = f"**{first['Driver']}** was quickest with {lap_time(first['Best'])}"
+    text = f"**{first['Driver']}** was quickest with {analysis.format_seconds(first['Best'])}"
     if len(results) > 1:
         second = results.iloc[1]
         text += f", {second['Gap']:.3f} s ahead of {second['Driver']}"
@@ -210,7 +207,7 @@ def practice_tab(race: races.Race) -> None:
             "Pos": results["Position"],
             "Badge": team_badges(race, results),
             "Driver": results["Driver"],
-            "Best lap": results["Best"].map(lap_time),
+            "Best lap": results["Best"].map(analysis.format_seconds),
             "Gap": results["Gap"].map(gap_text),
             "Tyre": [
                 tyres.badge(compound, race.compound_colors) if pd.notna(compound) else None

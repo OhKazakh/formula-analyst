@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import pandas as pd
 import streamlit as st
 
-from src import predictions, races, seasons
+from src import predictions, seasons
 from src.charts import Styles
 from views import data, logos, theme
 from views.links import requested_int
@@ -80,8 +80,8 @@ def show_table(table: pd.DataFrame, marked: pd.Series, columns: dict) -> None:
     )
 
 
-def next_race(bundle_version: str) -> tuple[Weekend, str, pd.Series] | None:
-    """The race the model has predicted that hasn't been run yet, and its pick to win."""
+def next_race(bundle_version: str) -> tuple[Weekend, str] | None:
+    """The race the model has predicted that hasn't been run yet."""
     table = data.race_predictions(bundle_version)
     found = predictions.upcoming_weekend(table)
     if found is None:
@@ -95,8 +95,7 @@ def next_race(bundle_version: str) -> tuple[Weekend, str, pd.Series] | None:
         data.season(year, bundle_version) if year in data.bundled_seasons(bundle_version) else None
     )
     weekend = Weekend(year, round_number, season.driver_styles if season else {})
-    pick = weekend_predictions(weekend, bundle_version).sort_values("Predicted").iloc[0]
-    return weekend, str(events.iloc[0]), pick
+    return weekend, str(events.iloc[0])
 
 
 def model_record(bundle_version: str) -> str:
@@ -316,7 +315,7 @@ def season_record(season: seasons.Season, table: pd.DataFrame) -> None:
 
 
 def render() -> None:
-    bundle_version = races.bundle_version()
+    bundle_version = data.bundle_version()
     table = data.race_predictions(bundle_version)
     st.title("Race predictions")
     if table.empty:
@@ -337,7 +336,7 @@ def render() -> None:
             "next qualifying session."
         )
     else:
-        weekend, name, _ = upcoming
+        weekend, name = upcoming
         forecast(weekend, bundle_version, f"How will the {name} go?")
 
     years = sorted(table["Year"].unique().tolist(), reverse=True)

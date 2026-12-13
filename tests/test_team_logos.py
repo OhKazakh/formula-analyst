@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 from PIL import Image
 
@@ -59,3 +61,10 @@ def test_colour_logos_become_white_marks(card, ink):
     assert mark.getpixel((20, 20)) == (255, 255, 255, 255)
     assert mark.getpixel((5, 5))[3] == 0
     assert mark.getpixel((0, 0))[3] == 0
+
+
+def test_a_reply_that_is_not_a_picture_is_a_missing_logo(monkeypatch):
+    reply = SimpleNamespace(status_code=200, content=b"<html>not a logo</html>")
+    monkeypatch.setattr(team_logos.requests, "get", lambda *args, **kwargs: reply)
+
+    assert team_logos._download("https://example.invalid/logo.webp") is None

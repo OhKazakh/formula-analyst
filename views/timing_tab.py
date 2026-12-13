@@ -16,10 +16,6 @@ def flagged(value: object) -> bool:
     return bool(value) if pd.notna(value) else False
 
 
-def lap_time(seconds: float) -> str:
-    return "" if pd.isna(seconds) else analysis.format_seconds(seconds)
-
-
 def laps_behind(count: int) -> str:
     return f"+{count} lap" + ("" if count == 1 else "s")
 
@@ -78,8 +74,8 @@ def tower_table(
             "Driver": standing["Driver"],
             "Interval": [interval_text(row) for row in rows],
             "Gap": [gap_text(row) for row in rows],
-            "Last lap": standing["LastLap"].map(lap_time),
-            "Best lap": standing["BestLap"].map(lap_time),
+            "Last lap": standing["LastLap"].map(analysis.format_seconds),
+            "Best lap": standing["BestLap"].map(analysis.format_seconds),
             "Tyre": [tyre_capsule(row, race.compound_colors) for row in rows],
             "Tyre history": [
                 tyres.stints(row["Stints"], race.compound_colors, HISTORY_WIDTH) for row in rows
@@ -134,7 +130,7 @@ def lap_summary(standing: pd.DataFrame, lap: int, total: int) -> str:
 
 def tower_section(race: races.Race, season: seasons.Season | None) -> None:
     st.subheader("Where was everyone after each lap?")
-    total = int(race.laps["LapNumber"].max())
+    total = int(race.laps.dropna(subset=["Time"])["LapNumber"].max())
     lap = (
         st.slider("After lap", 1, total, total, key=race_key(race, "tower_lap"))
         if total > 1
@@ -186,7 +182,7 @@ def lap_table(race: races.Race, drivers: list[str]) -> tuple[pd.DataFrame, pd.Da
     for driver in drivers:
         rows = times[times["Driver"] == driver].set_index("LapNumber").reindex(laps)
         table[driver] = [
-            lap_time(seconds) + (" · pit" if flagged(pit) else "")
+            analysis.format_seconds(seconds) + (" · pit" if flagged(pit) else "")
             for seconds, pit in zip(rows["LapTimeSeconds"], rows["Pit"], strict=True)
         ]
         table[f"{driver} tyre"] = [

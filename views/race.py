@@ -209,17 +209,20 @@ def sidebar(bundle_version: str) -> tuple[int, str, str]:
 
 def podium(race: races.Race, season: seasons.Season | None) -> list[tuple[str, str, str]]:
     people: dict[str, tuple[str, str]] = {}
+    order = race.order[:3]
     if season is not None:
         results = season.results
-        classified = results[
-            (results["Round"] == race.round_number) & (results["Session"] == "Race")
-        ]
-        people = {row.Driver: (row.Name, row.Team) for row in classified.itertuples()}
+        held = results[results["Round"] == race.round_number]
+        people = {
+            row.Driver: (row.Name, row.Team)
+            for row in held[held["Session"] == races.RACE].itertuples()
+        }
+        # The session's saved order can predate a penalty; the results are fetched again.
+        official = held[(held["Session"] == race.session) & held["Classified"]]
+        if not official.empty:
+            order = official.sort_values("Position")["Driver"].head(3).tolist()
     teams = race.laps.drop_duplicates("Driver", keep="last").set_index("Driver")["Team"]
-    return [
-        (driver, *people.get(driver, (driver, str(teams.get(driver, "")))))
-        for driver in race.order[:3]
-    ]
+    return [(driver, *people.get(driver, (driver, str(teams.get(driver, ""))))) for driver in order]
 
 
 def lap_fact(label: str, driver: str, seconds: float) -> str:
@@ -310,7 +313,7 @@ def requested_tab(labels: list[str]) -> str | None:
 
 def render() -> None:
     keep_widget_state()
-    bundle_version = races.bundle_version()
+    bundle_version = data.bundle_version()
     year, event, session = sidebar(bundle_version)
     title = event if session == races.RACE else f"{event} {session.lower()}"
 

@@ -11,4 +11,4 @@ def requested(name: str) -> str:
 
 def requested_int(name: str) -> int | None:
     value = requested(name)
-    return int(value) if value.isdigit() else None
+    return int(value) if value.isdecimal() else None

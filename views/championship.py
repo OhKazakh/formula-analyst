@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import pandas as pd
 import streamlit as st
 
-from src import championship, countdown, races, seasons
+from src import championship, countdown, seasons
 from views import data, logos, theme
 from views.compare import compare_view
 from views.links import requested, requested_int
@@ -20,7 +20,7 @@ from views.state import (
     with_favourite,
 )
 from views.teammates import teammates_view
-from views.text import surname
+from views.text import listing, surname
 
 PROGRESSION_DRIVERS = 6
 VIEWS = ["Drivers", "Teams", "Teammates", "Compare"]
@@ -163,7 +163,7 @@ def leader_condition(race: TitleRace) -> str:
             f"{race.called(index)} {doesnt} gain {amount} or more points on {me}"
             for index, amount in unless.items()
         ]
-        return f"The title is settled at the {race.next_event} if " + _join(clauses, "and") + "."
+        return f"The title is settled at the {race.next_event} if " + listing(clauses) + "."
     threats = []
     for number, (index, amount) in enumerate(sorted(unless.items(), key=lambda item: item[1])):
         rival = race.called(index)
@@ -175,11 +175,7 @@ def leader_condition(race: TitleRace) -> str:
             finish = f"{ordinal(place)} or lower" if place else "out of the points"
             threat += f" (a {rival} win with {me} {finish})"
         threats.append(threat)
-    return f"The title is settled at the {race.next_event} unless " + _join(threats, "or") + "."
-
-
-def _join(parts: list[str], word: str) -> str:
-    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + f" {word} " + parts[-1]
+    return f"The title is settled at the {race.next_event} unless " + listing(threats, "or") + "."
 
 
 def allowance(race: TitleRace, allowed: float) -> str:
@@ -540,7 +536,7 @@ def requested_view() -> str | None:
 
 
 def render() -> None:
-    bundle_version = races.bundle_version()
+    bundle_version = data.bundle_version()
     years = sorted(data.bundled_seasons(bundle_version), reverse=True)
     if not years:
         st.info("No championship data is bundled.")

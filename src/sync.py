@@ -184,8 +184,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"stopped: {exc}. Run the same command again later to continue.")
         return 1
     print(f"saved  {path.relative_to(races.ROOT)} championship results", flush=True)
-    if logos := team_logos.fetch_logos(args.year, season.results["Team"].unique().tolist()):
-        print(f"saved  {args.year} team logos: {', '.join(logos)}", flush=True)
+    # Results can arrive, or change with a penalty, runs after the session itself was saved.
+    rescored = saved is None or not saved.results.equals(seasons.load_season(args.year).results)
     # The model only learns from races, so it's retrained when one was added or replaced.
     replaced = args.force or args.upgrade or len(races.saved_races()) != races_before
     if replaced and not args.skip_model:
@@ -193,11 +193,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"saved  {path.relative_to(races.ROOT)} tyre model", flush=True)
     # Race predictions also use qualifying and practice, so a new session is enough.
     added = replaced or len(races.saved_sessions()) != sessions_before
-    if added and not args.skip_model:
+    if (added or rescored) and not args.skip_model:
         path = race_model.build()
         print(f"saved  {path.relative_to(races.ROOT)} race predictions", flush=True)
+    if added and not args.skip_model:
         path = ideal_lap.build()
         print(f"saved  {path.relative_to(races.ROOT)} computer lap tuning", flush=True)
+    if logos := team_logos.fetch_logos(args.year, season.results["Team"].unique().tolist()):
+        print(f"saved  {args.year} team logos: {', '.join(logos)}", flush=True)
     return 1 if failures else 0
 
 

@@ -108,11 +108,12 @@ def _fill_frame(mark: Image.Image) -> Image.Image:
 def _download(url: str) -> Image.Image | None:
     try:
         response = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
-    except requests.RequestException:
+        if response.status_code != 200 or not response.content:
+            return None
+        return Image.open(io.BytesIO(response.content)).convert("RGBA")
+    # OSError covers a reply that isn't a readable picture.
+    except (requests.RequestException, OSError):
         return None
-    if response.status_code != 200 or not response.content:
-        return None
-    return Image.open(io.BytesIO(response.content)).convert("RGBA")
 
 
 def _find(team: Team, year: int) -> tuple[Image.Image, str] | None:

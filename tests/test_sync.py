@@ -1,6 +1,8 @@
+import fastf1
 import pandas as pd
+import pytest
 
-from src import races, sync
+from src import ideal_lap, race_model, races, seasons, sync, team_logos
 
 WEEKEND = ["Practice 1", "Practice 2", "Practice 3", "Qualifying", races.RACE]
 # Hours from now: practice and qualifying are done, the race starts in two hours.
@@ -34,3 +36,32 @@ def test_qualifying_is_synced_before_the_race_starts(monkeypatch):
 
     assert failures == 0
     assert saved == [(2026, "Qatar Grand Prix", session) for session in WEEKEND[:4]]
+
+
+@pytest.mark.parametrize(("late_position", "rebuilds"), [(1, False), (2, True)])
+def test_predictions_are_retrained_when_only_the_results_change(
+    monkeypatch, late_position, rebuilds
+):
+    def season(position):
+        results = pd.DataFrame({"Team": ["McLaren"], "Position": [position]})
+        return seasons.Season(2026, pd.DataFrame(), results)
+
+    # What's on disk before the run, and what the results service answers now.
+    disk = [season(1)]
+    built = []
+    nothing_saved = pd.DataFrame(columns=races.SESSION_COLUMNS)
+    monkeypatch.setattr(races, "enable_cache", lambda: None)
+    monkeypatch.setattr(fastf1.Cache, "set_disabled", lambda: None)
+    monkeypatch.setattr(races, "saved_races", lambda: nothing_saved)
+    monkeypatch.setattr(races, "saved_sessions", lambda: nothing_saved)
+    monkeypatch.setattr(seasons, "saved_seasons", lambda: [2026])
+    monkeypatch.setattr(seasons, "load_season", lambda year: disk[-1])
+    monkeypatch.setattr(seasons, "fetch_season", lambda year, saved: season(late_position))
+    monkeypatch.setattr(seasons, "save_season", lambda new: disk.append(new) or races.DATA_DIR)
+    monkeypatch.setattr(team_logos, "fetch_logos", lambda year, names: [])
+    monkeypatch.setattr(race_model, "build", lambda: built.append("race") or races.DATA_DIR)
+    monkeypatch.setattr(ideal_lap, "build", lambda: built.append("lap") or races.DATA_DIR)
+
+    assert sync.main(["2026", "--results-only"]) == 0
+
+    assert built == (["race"] if rebuilds else [])

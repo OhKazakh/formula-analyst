@@ -14,6 +14,12 @@ from src import (
 )
 
 
+# Stats every data file, too slow to repeat on each click.
+@st.cache_data(ttl="1m", show_spinner=False)
+def bundle_version() -> str:
+    return races.bundle_version()
+
+
 @st.cache_data(ttl="1h", show_spinner=False)
 def live_timing() -> bool:
     return races.live_timing_available()
