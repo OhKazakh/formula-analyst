@@ -66,7 +66,8 @@ def bundled_seasons(bundle_version: str) -> list[int]:
     return seasons.saved_seasons()
 
 
-@st.cache_data(show_spinner=False, max_entries=8)
+# Room for every bundled season, as comparing and counting down read several.
+@st.cache_data(show_spinner=False, max_entries=16)
 def season(year: int, bundle_version: str) -> seasons.Season:
     return seasons.load_season(year)
 

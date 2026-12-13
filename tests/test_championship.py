@@ -283,3 +283,19 @@ def test_title_chances_wait_for_ten_races(results):
     schedule = pd.DataFrame({"Round": range(1, 6), "Sprint": False})
 
     assert championship.title_chances(results, table, schedule, 2025, 2, "Driver").empty
+
+
+def test_season_points_adds_up_rounds_and_marks_missed_ones():
+    results = pd.DataFrame(
+        {
+            "Round": [1, 1, 2, 3, 3],
+            "Name": ["A", "B", "B", "A", "A"],
+            "Points": [25.0, 18.0, 25.0, 8.0, 10.0],
+        }
+    )
+    table = championship.season_points(results, "A", 3)
+
+    assert table["Round"].tolist() == [1, 2, 3]
+    assert table["Points"].fillna(-1).tolist() == [25, -1, 18]
+    assert table["Total"].tolist() == [25, 25, 43]
+    assert championship.season_points(results, "A", 1)["Total"].tolist() == [25]

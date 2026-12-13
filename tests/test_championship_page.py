@@ -40,3 +40,18 @@ def test_counts_down_to_a_season_that_has_not_started(monkeypatch):
 
     assert not app.exception
     assert "Next season starts with the" in app.info[0].value
+
+
+def test_compares_a_driver_across_two_seasons():
+    app = AppTest.from_function(page, default_timeout=60)
+    app.session_state["shared:season"] = 2025
+    app.session_state["shared:championship_view"] = "Compare"
+    app.run()
+
+    assert not app.exception
+    driver = app.selectbox(key="compare-driver-2025-")
+    other = app.selectbox(key=f"compare-season-2025-{driver.value}")
+    assert other.value == 2024
+    columns = list(app.dataframe[0].value.columns)
+    assert columns[:4] == ["Round", "2025 race", "2025 points", "2025 total"]
+    assert columns[4:] == ["2024 race", "2024 points", "2024 total"]

@@ -287,6 +287,45 @@ def _earliest_clinch(
     return None
 
 
+def season_points(results: pd.DataFrame, name: str, upto_round: int) -> pd.DataFrame:
+    """A driver's points in each round, sprint included, and the running total.
+
+    Points are missing for a round the driver sat out. Drivers are matched by name, as a
+    three-letter code can pass to someone else.
+    """
+    played = results[results["Round"] <= upto_round]
+    rounds = sorted(int(round_number) for round_number in played["Round"].unique())
+    scored = played[played["Name"] == name].groupby("Round")["Points"].sum().reindex(rounds)
+    return pd.DataFrame(
+        {"Round": rounds, "Points": scored.to_numpy(), "Total": scored.fillna(0).cumsum()}
+    ).reset_index(drop=True)
+
+
+def comparison_figure(lines: dict[str, pd.DataFrame]) -> go.Figure:
+    """Running totals of several seasons against the round number."""
+    figure = go.Figure()
+    for (label, table), color in zip(lines.items(), ("#E10600", FALLBACK_COLOR), strict=False):
+        figure.add_trace(
+            go.Scatter(
+                x=table["Round"],
+                y=table["Total"],
+                name=label,
+                mode="lines+markers",
+                marker={"size": 6},
+                line={"color": color},
+                hovertemplate=f"{label} · round %{{x}}<br>%{{y}} points<extra></extra>",
+            )
+        )
+    figure.update_layout(
+        height=420,
+        margin={"l": 10, "r": 10, "t": 10, "b": 10},
+        xaxis_title="Round",
+        yaxis_title="Points",
+        showlegend=True,
+    )
+    return figure
+
+
 def points_by_round(results: pd.DataFrame, by: str = "Driver") -> pd.DataFrame:
     return results.pivot_table(index=by, columns="Round", values="Points", aggfunc="sum")
 

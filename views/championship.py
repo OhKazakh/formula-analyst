@@ -6,6 +6,7 @@ import streamlit as st
 
 from src import championship, countdown, races, seasons
 from views import data, logos, theme
+from views.compare import compare_view
 from views.links import requested, requested_int
 from views.state import (
     favourite,
@@ -22,7 +23,7 @@ from views.teammates import teammates_view
 from views.text import surname
 
 PROGRESSION_DRIVERS = 6
-VIEWS = ["Drivers", "Teams", "Teammates"]
+VIEWS = ["Drivers", "Teams", "Teammates", "Compare"]
 # The timing screen's colours: purple for the best, green for still in it.
 PILLS = {
     "Champion": ("#5300A6", "#FFFFFF"),
@@ -583,7 +584,7 @@ def render() -> None:
     view = initial(
         "championship_view", lambda: remembered_tab("championship_view", VIEWS) or requested_view()
     )
-    drivers_tab, teams_tab, teammates_tab = st.tabs(
+    drivers_tab, teams_tab, teammates_tab, compare_tab = st.tabs(
         VIEWS, default=view, key="championship_view", on_change="rerun"
     )
     remember_tab("championship_view", st.session_state.get("championship_view", view or VIEWS[0]))
@@ -602,3 +603,6 @@ def render() -> None:
     if teammates_tab.open:
         with teammates_tab:
             teammates_view(season, after, colors, bundle_version)
+    if compare_tab.open:
+        with compare_tab:
+            compare_view(season, after, bundle_version)
