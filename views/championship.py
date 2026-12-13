@@ -527,7 +527,15 @@ def render() -> None:
 
     def choose_year() -> int:
         wanted = remembered_season() or requested_year
-        return years.index(wanted) if wanted in years else 0
+        if wanted in years:
+            return years.index(wanted)
+        # A new season is saved before its first race, when there are no standings to show yet.
+        raced = (
+            index
+            for index, year in enumerate(years)
+            if data.season(year, bundle_version).completed_rounds
+        )
+        return next(raced, 0)
 
     picker = "championship_season"
     year = st.sidebar.selectbox("Season", years, index=initial(picker, choose_year), key=picker)
