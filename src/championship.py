@@ -234,6 +234,18 @@ def title_chances(
     return pd.Series(np.bincount(winners, minlength=len(entrants)) / simulations, index=entrants)
 
 
+def export_table(outlook: pd.DataFrame, chances: pd.Series, key: str) -> pd.DataFrame:
+    """The standings and title odds as plain columns, for downloading.
+
+    `chances` is empty once the title is settled or before there's enough to simulate, which
+    leaves the column blank.
+    """
+    names = ["Driver", "Name", "Team"] if key == "Driver" else ["Team"]
+    table = outlook[["Position", *names, "Points", "Gap", "Wins", "Status"]].copy()
+    table["TitleChance"] = outlook[key].map(chances)
+    return table
+
+
 def best_finish(points: float, races: int) -> int | None:
     """The best place someone could take in each of `races` races and score `points` at most."""
     for place, score in enumerate(RACE_POINTS, start=1):

@@ -405,6 +405,17 @@ def show_outlook(race: TitleRace, colors: dict[str, str], marked: pd.Series) -> 
         height=35 * (len(table) + 1) + 3,
         column_config=table_config(list(table.columns)),
     )
+    csv = championship.export_table(race.outlook, race.chances, race.key).to_csv(index=False)
+    kind = "teams" if race.teams else "drivers"
+    st.download_button(
+        "Download CSV",
+        csv,
+        file_name=f"{race.season.year}-{kind}-after-round-{race.after}.csv",
+        mime="text/csv",
+        icon=":material/download:",
+        on_click="ignore",
+        key=f"download-{kind}",
+    )
     paths = title_paths(race)
     if paths:
         st.markdown("\n".join(f"- {path}" for path in paths))

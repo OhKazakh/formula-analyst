@@ -299,3 +299,26 @@ def test_season_points_adds_up_rounds_and_marks_missed_ones():
     assert table["Points"].fillna(-1).tolist() == [25, -1, 18]
     assert table["Total"].tolist() == [25, 25, 43]
     assert championship.season_points(results, "A", 1)["Total"].tolist() == [25]
+
+
+def test_export_table_has_plain_values_and_title_odds():
+    outlook = pd.DataFrame(
+        {
+            "Position": [1, 2],
+            "Driver": ["AAA", "BBB"],
+            "Name": ["A", "B"],
+            "Team": ["X", "Y"],
+            "Points": [50.0, 40.0],
+            "Gap": [0.0, 10.0],
+            "Wins": [2, 0],
+            "Status": ["Leader", "In the fight"],
+            "CanWin": [True, True],
+        }
+    )
+    table = championship.export_table(outlook, pd.Series({"BBB": 0.2, "AAA": 0.8}), "Driver")
+    assert table.columns.tolist()[-3:] == ["Wins", "Status", "TitleChance"]
+    assert table["TitleChance"].tolist() == [0.8, 0.2]
+
+    teams = championship.export_table(outlook, pd.Series(dtype=float), "Team")
+    assert "Driver" not in teams.columns
+    assert teams["TitleChance"].isna().all()
