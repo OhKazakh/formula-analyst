@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import pandas as pd
 import streamlit as st
 
-from src import championship, races, seasons
+from src import championship, countdown, races, seasons
 from views import data, logos, theme
 from views.links import requested, requested_int
 from views.state import (
@@ -513,6 +513,16 @@ def teams_view(season: seasons.Season, after: int, colors: dict[str, str]) -> No
     )
 
 
+def show_countdown(newest: int, years: list[int], bundle_version: str) -> None:
+    now = pd.Timestamp.now(tz="UTC").tz_localize(None)
+    opener = countdown.upcoming_opener(data.season(newest, bundle_version), now)
+    if opener is None:
+        return
+    earlier = (data.season(year, bundle_version) for year in years if year < newest)
+    winner = countdown.last_winner(earlier, opener["Location"])
+    st.info(countdown.countdown_text(opener, winner, now), icon=":material/timer:")
+
+
 def requested_view() -> str | None:
     return {label.lower(): label for label in VIEWS}.get(requested("view"))
 
@@ -542,6 +552,7 @@ def render() -> None:
     season: seasons.Season = data.season(year, bundle_version)
     rounds = season.completed_rounds
     st.title(f"{year} Championship")
+    show_countdown(years[0], years, bundle_version)
     if not rounds:
         st.info("No races have been run this season yet.")
         return
