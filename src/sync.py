@@ -39,6 +39,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Download saved races again if they were saved in an older format.",
     )
     parser.add_argument(
+        "--refresh",
+        action="store_true",
+        help="Download the latest saved weekend again, to pick up what was published or "
+        "corrected since.",
+    )
+    parser.add_argument(
         "--sessions",
         action="store_true",
         help="Also download practice, qualifying and sprint sessions.",
@@ -75,6 +81,36 @@ def outdated_events(year: int) -> list[str]:
         for event, path in zip(saved["EventName"], saved["Path"], strict=True)
         if races.bundle_format(path) < races.FORMAT_VERSION
     ]
+
+
+def _filled(race: races.Race) -> pd.Series:
+    return pd.Series(
+        {
+            "lap times": race.laps["LapTimeSeconds"].count(),
+            "tyres": race.laps["Compound"].count(),
+            "weather": len(race.weather),
+            "messages": len(race.messages),
+            "radio": len(race.radio),
+            "telemetry": race.telemetry["Driver"].nunique(),
+            "track": len(race.track),
+        }
+    )
+
+
+# A refresh runs unattended, so it mustn't swap saved data for a thinner download.
+def keep_fuller(load):
+    def checked(year: int, event: str, session: str = races.RACE) -> races.Race:
+        new = load(year, event, session)
+        saved = races.saved_sessions()
+        same = (saved["Year"] == year) & (saved["EventName"] == event)
+        for path in saved.loc[same & (saved["Session"] == session), "Path"]:
+            less = _filled(new) < _filled(races.read_race(path))
+            if less.any():
+                missing = ", ".join(less[less].index)
+                raise races.RaceDataUnavailable(f"the new download has fewer {missing}")
+        return new
+
+    return checked
 
 
 def sync_races(
@@ -165,6 +201,14 @@ def main(argv: list[str] | None = None) -> int:
     fastf1.Cache.set_disabled()
 
     load = LOADERS[args.source]
+    if args.refresh:
+        saved_now = races.saved_sessions()
+        latest = saved_now.loc[saved_now["Year"] == args.year, "EventName"]
+        # Before a season's first weekend there's nothing to refresh, and an empty list
+        # would mean every event.
+        if not latest.empty:
+            args.event, args.force, args.sessions = [latest.iloc[-1]], True, True
+            load = keep_fuller(load)
     races_before = len(races.saved_races())
     sessions_before = len(races.saved_sessions())
     try:

@@ -269,7 +269,9 @@ def _stint_columns(laps: pd.DataFrame, stints: pd.DataFrame) -> pd.DataFrame:
         )
         age = stint.tyre_age_at_start if pd.notna(stint.tyre_age_at_start) else 0
         columns.loc[rows, "Stint"] = float(stint.stint_number)
-        columns.loc[rows, "Compound"] = str(stint.compound).upper()
+        # A stint can be listed before its tyre is known.
+        compound = str(stint.compound).upper() if pd.notna(stint.compound) else None
+        columns.loc[rows, "Compound"] = compound
         columns.loc[rows, "TyreLife"] = age + laps.loc[rows, "lap_number"] - stint.lap_start + 1
     return columns.astype({"Stint": float, "TyreLife": float})
 

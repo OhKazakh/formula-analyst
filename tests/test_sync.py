@@ -65,3 +65,59 @@ def test_predictions_are_retrained_when_only_the_results_change(
     assert sync.main(["2026", "--results-only"]) == 0
 
     assert built == (["race"] if rebuilds else [])
+
+
+def test_a_refresh_keeps_the_saved_session_when_the_download_is_thinner(monkeypatch):
+    def race(times):
+        empty = pd.DataFrame()
+        return races.Race(
+            year=2026,
+            round_number=1,
+            event="Test Grand Prix",
+            total_laps=2,
+            order=[],
+            laps=pd.DataFrame({"LapTimeSeconds": times, "Compound": ["SOFT", "SOFT"]}),
+            telemetry=pd.DataFrame({"Driver": []}),
+            corners=empty,
+            driver_styles={},
+            compound_colors={},
+        )
+
+    saved = pd.DataFrame(
+        [[2026, 1, "Test Grand Prix", races.RACE, "path"]], columns=races.SESSION_COLUMNS
+    )
+    monkeypatch.setattr(races, "saved_sessions", lambda: saved)
+    monkeypatch.setattr(races, "read_race", lambda path: race([90.0, 91.0]))
+
+    thinner = sync.keep_fuller(lambda *args: race([90.0, None]))
+    with pytest.raises(races.RaceDataUnavailable, match="lap times"):
+        thinner(2026, "Test Grand Prix")
+
+    fuller = race([90.0, 91.5])
+    assert sync.keep_fuller(lambda *args: fuller)(2026, "Test Grand Prix") is fuller
+
+
+@pytest.mark.parametrize(
+    ("events_saved", "expected"),
+    [(["First Grand Prix", "Last Grand Prix"], (["Last Grand Prix"], True)), ([], (None, False))],
+)
+def test_refresh_downloads_only_the_latest_saved_weekend(monkeypatch, events_saved, expected):
+    saved = pd.DataFrame({"Year": [2026] * len(events_saved), "EventName": events_saved})
+    asked = []
+    monkeypatch.setattr(races, "enable_cache", lambda: None)
+    monkeypatch.setattr(fastf1.Cache, "set_disabled", lambda: None)
+    monkeypatch.setattr(races, "saved_races", lambda: saved)
+    monkeypatch.setattr(races, "saved_sessions", lambda: saved)
+    monkeypatch.setattr(
+        sync, "sync_races", lambda year, names, force, *rest: asked.append((names, force)) or 0
+    )
+    monkeypatch.setattr(sync, "sync_sessions", lambda *args: 0)
+    monkeypatch.setattr(seasons, "saved_seasons", lambda: [])
+    season = seasons.Season(2026, pd.DataFrame(), pd.DataFrame({"Team": []}))
+    monkeypatch.setattr(seasons, "fetch_season", lambda year, previous: season)
+    monkeypatch.setattr(seasons, "save_season", lambda new: races.DATA_DIR)
+    monkeypatch.setattr(team_logos, "fetch_logos", lambda year, names: [])
+
+    assert sync.main(["2026", "--refresh", "--skip-model"]) == 0
+
+    assert asked == [expected]

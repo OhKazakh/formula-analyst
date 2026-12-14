@@ -156,3 +156,19 @@ def test_driver_styles_dash_the_second_driver_of_a_team():
         "NOR": {"color": "#f47600", "linestyle": "solid"},
         "PIA": {"color": "#f47600", "linestyle": "dashed"},
     }
+
+
+def test_a_stint_without_a_tyre_yet_has_no_compound():
+    laps = pd.DataFrame({"driver_number": [1], "lap_number": [1]})
+    stints = pd.DataFrame(
+        {
+            "driver_number": [1],
+            "lap_start": [1],
+            "lap_end": [1],
+            "stint_number": [1],
+            "compound": [None],
+            "tyre_age_at_start": [0],
+        }
+    )
+
+    assert openf1._stint_columns(laps, stints)["Compound"].isna().all()

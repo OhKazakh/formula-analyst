@@ -3,7 +3,8 @@ name: Update data
 on:
   schedule:
     # Every two hours from Friday to Monday morning, so each session lands soon after OpenF1
-    # frees it, 30 minutes after it ends; live data is paid. Midweek for late penalties.
+    # frees it, 30 minutes after it ends; live data is paid. Midweek for late penalties and
+    # fixes to the data.
     - cron: "15 */2 * * 5,6,0"
     - cron: "15 0-12/2 * * 1"
     - cron: "0 6 * * 3"
@@ -28,7 +29,9 @@ jobs:
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements-dev.txt
       # A session OpenF1 hasn't published yet fails here and is picked up by the next run.
-      - run: python -m src.sync --sessions
+      # The midweek run downloads the latest weekend again: some of it is published or
+      # corrected after the first download.
+      - run: python -m src.sync --sessions ${{ github.event.schedule == '0 6 * * 3' && '--refresh' || '' }}
         continue-on-error: true
       - name: Commit new data
         run: |
