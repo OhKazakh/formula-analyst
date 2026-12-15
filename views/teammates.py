@@ -94,7 +94,16 @@ def teammates_view(
     )
     marked = table["Driver"].eq(favourite()) | table["Teammate"].eq(favourite())
     st.dataframe(
-        theme.favourite_rows(shown, marked),
+        theme.favourite_rows(
+            theme.mark(
+                theme.mark(shown, table["Driver"].eq(favourite()), "Driver", theme.FAVOURITE_MARK),
+                table["Teammate"].eq(favourite()),
+                "Teammate",
+                theme.FAVOURITE_MARK,
+            ),
+            marked,
+            column=None,
+        ),
         hide_index=True,
         width="stretch",
         height=35 * (len(shown) + 1) + 3,

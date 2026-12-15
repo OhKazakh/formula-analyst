@@ -26,11 +26,16 @@ def team_badges(race: races.Race, table: pd.DataFrame) -> list[str]:
 
 def fastest_cells(table: pd.DataFrame, columns: list[str], times: pd.DataFrame):
     chosen = favourite()
+    own = (table["Driver"] == chosen).to_numpy()
+    if chosen:
+        table = theme.mark(table, own, "Driver", theme.FAVOURITE_MARK)
+    for column in columns:
+        table = theme.mark(table, times[column] == times[column].min(), column, theme.FASTEST_MARK)
 
     def colours(_: pd.DataFrame) -> pd.DataFrame:
         styles = pd.DataFrame("", index=table.index, columns=table.columns)
         if chosen:
-            styles.loc[(table["Driver"] == chosen).to_numpy(), :] = theme.FAVOURITE_ROW
+            styles.loc[own, :] = theme.FAVOURITE_ROW
         for column in columns:
             fastest = times[column].min()
             styles.loc[(times[column] == fastest).to_numpy(), column] = theme.FASTEST
@@ -41,11 +46,14 @@ def fastest_cells(table: pd.DataFrame, columns: list[str], times: pd.DataFrame):
 
 def beaten_cells(table: pd.DataFrame, beaten: pd.Series):
     chosen = favourite()
+    own = (table["Driver"] == chosen).to_numpy()
+    if chosen:
+        table = theme.mark(table, own, "Driver", theme.FAVOURITE_MARK)
 
     def colours(_: pd.DataFrame) -> pd.DataFrame:
         styles = pd.DataFrame("", index=table.index, columns=table.columns)
         if chosen:
-            styles.loc[(table["Driver"] == chosen).to_numpy(), :] = theme.FAVOURITE_ROW
+            styles.loc[own, :] = theme.FAVOURITE_ROW
         styles.loc[beaten.to_numpy(), COMPUTER_GAP] = theme.PERSONAL_BEST
         return styles
 
@@ -131,7 +139,7 @@ def qualifying_tab(race: races.Race, bundle_version: str) -> None:
     )
     st.caption(
         f"Each driver's best lap in {', '.join(labels[:-1])} and {labels[-1]}, without laps "
-        "deleted by the stewards, with the fastest in each part in purple. The gap is to pole, "
+        "deleted by the stewards, with the fastest in each part in purple (◆). The gap is to pole, "
         "from the last part each driver reached. Grid penalties aren't applied."
     )
     computer_section(race, results, labels, bundle_version)
@@ -183,8 +191,8 @@ def computer_section(
         "speeds, acceleration and braking on its fastest laps here and tuned on dry qualifying "
         "at this circuit in other years. Each driver's best lap is set against their car's. "
         "It's rough: in the 2018 to 2026 sessions that have one, it was within a second of a "
-        "car's best lap 76% of the time, so a small gap either way means little. Green means "
-        "the driver beat it."
+        "car's best lap 76% of the time, so a small gap either way means little. Green, with a "
+        "minus sign, means the driver beat it."
     )
 
 

@@ -98,6 +98,14 @@ def tower_table(
 
 
 def tower_style(table: pd.DataFrame, standing: pd.DataFrame, chosen: str | None):
+    fastest_last = standing["LastFastest"].to_numpy(dtype=bool)
+    best_last = standing["LastPersonalBest"].to_numpy(dtype=bool) & ~fastest_last
+    if chosen:
+        table = theme.mark(table, standing["Driver"] == chosen, "Driver", theme.FAVOURITE_MARK)
+    table = theme.mark(table, best_last, "Last lap", theme.PERSONAL_BEST_MARK)
+    table = theme.mark(table, fastest_last, "Last lap", theme.FASTEST_MARK)
+    table = theme.mark(table, standing["BestFastest"], "Best lap", theme.FASTEST_MARK)
+
     def colours(_: pd.DataFrame) -> pd.DataFrame:
         styles = pd.DataFrame("", index=table.index, columns=table.columns)
         if chosen:
@@ -167,7 +175,8 @@ def tower_section(race: races.Race, season: seasons.Season | None) -> None:
     )
     caption = (
         "Gaps are taken as each car crosses the timing line, so the order is the order on "
-        "track. Purple is the fastest lap of the race so far, green a driver's personal best."
+        "track. Purple (◆) is the fastest lap of the race so far, green (●) a driver's personal "
+        "best."
     )
     if results is not None:
         caption += " Result is the official classification, after any time penalties."
@@ -182,8 +191,22 @@ def lap_table(race: races.Race, drivers: list[str]) -> tuple[pd.DataFrame, pd.Da
     for driver in drivers:
         rows = times[times["Driver"] == driver].set_index("LapNumber").reindex(laps)
         table[driver] = [
-            analysis.format_seconds(seconds) + (" · pit" if flagged(pit) else "")
-            for seconds, pit in zip(rows["LapTimeSeconds"], rows["Pit"], strict=True)
+            analysis.format_seconds(seconds)
+            + (
+                theme.FASTEST_MARK
+                if flagged(fastest)
+                else theme.PERSONAL_BEST_MARK
+                if flagged(best)
+                else ""
+            )
+            + (" · pit" if flagged(pit) else "")
+            for seconds, pit, fastest, best in zip(
+                rows["LapTimeSeconds"],
+                rows["Pit"],
+                rows["Fastest"],
+                rows["PersonalBest"],
+                strict=True,
+            )
         ]
         table[f"{driver} tyre"] = [
             tyres.stints([(compound, int(age))], race.compound_colors)
@@ -228,7 +251,7 @@ def lap_by_lap(race: races.Race) -> None:
         },
     )
     st.caption(
-        "Purple is the fastest lap of the race and green each driver's best. "
+        "Purple (◆) is the fastest lap of the race and green (●) each driver's best. "
         "The tyre shows its age in laps."
     )
 

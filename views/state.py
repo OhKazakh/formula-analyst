@@ -111,7 +111,10 @@ def pick_favourite(drivers: list[str]) -> str | None:
         format_func=lambda driver: driver or "None",
         key=FAVOURITE_PICKER,
         on_change=_store_favourite,
-        help="Highlighted in tables and picked by default in charts. Kept for your next visit.",
+        help=(
+            "Highlighted in tables, marked ★ beside the name, and picked by default in charts. "
+            "Kept for your next visit."
+        ),
     )
     _save_favourite()
     return favourite()

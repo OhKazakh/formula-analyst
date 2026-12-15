@@ -1,6 +1,7 @@
 import base64
 import html
 
+import numpy as np
 import pandas as pd
 from pandas.io.formats.style import Styler
 
@@ -34,6 +35,10 @@ GLOBAL_STYLE = """<style>
 FASTEST = "background-color: #5300A6; color: #FFFFFF"
 PERSONAL_BEST = "background-color: #28973E; color: #15151E"
 FAVOURITE_ROW = "background-color: rgba(225, 6, 0, 0.12)"
+# Each tint also gets a mark in the cell text, so none of them is colour alone.
+FASTEST_MARK = " ◆"
+PERSONAL_BEST_MARK = " ●"
+FAVOURITE_MARK = " ★"
 
 
 def pill(text: str, fill: str, ink: str, width: int) -> str:
@@ -48,8 +53,18 @@ def pill(text: str, fill: str, ink: str, width: int) -> str:
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
 
 
-def favourite_rows(table: pd.DataFrame, marked: pd.Series) -> Styler:
+def mark(table: pd.DataFrame, rows: object, column: str, symbol: str) -> pd.DataFrame:
+    """A copy of the table with a symbol after the text of one column, on the chosen rows."""
+    rows = np.asarray(rows, dtype=bool)
+    table = table.copy()
+    table.loc[rows, column] = table.loc[rows, column].astype(str) + symbol
+    return table
+
+
+def favourite_rows(table: pd.DataFrame, marked: pd.Series, column: str | None = "Driver") -> Styler:
     rows = marked.to_numpy()
+    if column:
+        table = mark(table, rows, column, FAVOURITE_MARK)
     return table.style.apply(
         lambda frame: pd.DataFrame(
             [[FAVOURITE_ROW if mark else ""] * frame.shape[1] for mark in rows],
