@@ -20,6 +20,8 @@ def refresh_data(token: str) -> None:
 
 st.set_page_config(page_title="Formula Analyst", page_icon="🏁", layout="wide")
 if token := os.environ.get("DATA_REPO_TOKEN"):
+    if not data_store.DATA_DIR.exists():
+        refresh_data.clear()  # a redeploy that deletes data/ keeps this cache
     refresh_data(token)
 st.html(theme.GLOBAL_STYLE)
 
