@@ -19,7 +19,7 @@ def gap_text(gap: float) -> str:
 
 def team_badges(race: races.Race, table: pd.DataFrame) -> list[str]:
     return [
-        logos.badge(str(team), race.driver_styles.get(driver, {}).get("color"), race.year)
+        logos.badge(str(team), race.driver_styles.get(driver, {}).get("color"))
         for driver, team in zip(table["Driver"], table["Team"], strict=True)
     ]
 

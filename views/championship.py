@@ -334,10 +334,10 @@ def title_race(
 
 
 def outlook_table(race: TitleRace, colors: dict[str, str]) -> pd.DataFrame:
-    outlook, season = race.outlook, race.season
+    outlook = race.outlook
     columns = {
         "Pos": outlook["Position"],
-        "Badge": [logos.badge(team, colors.get(team), season.year) for team in outlook["Team"]],
+        "Badge": [logos.badge(team, colors.get(team)) for team in outlook["Team"]],
     }
     # A driver's team is already in the badge, which leaves room for the explanation.
     if race.teams:

@@ -8,7 +8,7 @@ import fastf1
 import pandas as pd
 from fastf1.exceptions import ErgastError, RateLimitExceededError
 
-from src import ideal_lap, model, openf1, race_model, races, seasons, team_logos
+from src import ideal_lap, model, openf1, race_model, races, seasons
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -192,8 +192,6 @@ def main(argv: list[str] | None = None) -> int:
     if added:
         path = ideal_lap.build()
         print(f"saved  {path.relative_to(races.ROOT)} computer lap tuning", flush=True)
-    if logos := team_logos.fetch_logos(args.year, season.results["Team"].unique().tolist()):
-        print(f"saved  {args.year} team logos: {', '.join(logos)}", flush=True)
     return 1 if failures else 0
 
 

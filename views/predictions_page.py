@@ -48,7 +48,7 @@ def weekend_predictions(weekend: Weekend, bundle_version: str) -> pd.DataFrame:
 
 def badges(weekend: Weekend, table: pd.DataFrame) -> list[str]:
     return [
-        logos.badge(str(team), weekend.styles.get(driver, {}).get("color"), weekend.year)
+        logos.badge(str(team), weekend.styles.get(driver, {}).get("color"))
         for driver, team in zip(table["Driver"], table["Team"], strict=True)
     ]
 
@@ -244,7 +244,7 @@ def record_table(record: pd.DataFrame, season: seasons.Season, table: pd.DataFra
 
     def badge(round_number: int, driver: str) -> str:
         color = season.driver_styles.get(driver, {}).get("color")
-        return logos.badge(str(teams.get((round_number, driver), "")), color, season.year)
+        return logos.badge(str(teams.get((round_number, driver), "")), color)
 
     return pd.DataFrame(
         {

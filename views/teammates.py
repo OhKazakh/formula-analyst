@@ -71,7 +71,7 @@ def teammates_view(
     total = table["Points"] + table["TeammatePoints"]
     shown = pd.DataFrame(
         {
-            "Badge": [logos.badge(team, colors.get(team), season.year) for team in table["Team"]],
+            "Badge": [logos.badge(team, colors.get(team)) for team in table["Team"]],
             "Team": table["Team"],
             "Driver": table["Driver"].map(names),
             "Qualifying": [

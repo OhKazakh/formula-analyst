@@ -270,7 +270,7 @@ def header(race: races.Race, facts: list[str], season: seasons.Season | None) ->
             f'<div class="race-place" style="border-left-color:{color}">'
             f'<div class="position">P{position}</div>'
             f'<div class="name">{html.escape(name)}</div>'
-            f'<div class="team"><img src="{logos.badge(team, color, race.year)}" alt="">'
+            f'<div class="team"><img src="{logos.badge(team, color)}" alt="">'
             f"{html.escape(team)}</div>"
             "</div>"
         )

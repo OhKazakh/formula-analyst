@@ -35,7 +35,7 @@ def long_runs_tab(race: races.Race) -> None:
     table = pd.DataFrame(
         {
             "Badge": [
-                logos.badge(str(team), race.driver_styles.get(driver, {}).get("color"), race.year)
+                logos.badge(str(team), race.driver_styles.get(driver, {}).get("color"))
                 for driver, team in zip(runs["Driver"], runs["Team"], strict=True)
             ],
             "Driver": runs["Driver"],

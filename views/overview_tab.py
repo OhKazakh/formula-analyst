@@ -114,7 +114,7 @@ def standings_frame(
     return pd.DataFrame(
         {
             "Pos": table["Position"],
-            "Badge": [logos.badge(team, colors.get(team), year) for team in table["Team"]],
+            "Badge": [logos.badge(team, colors.get(team)) for team in table["Team"]],
             label: table[key],
             "Points": table["Points"],
             "This race": table["Gained"],
@@ -227,7 +227,6 @@ def penalties_table(race: races.Race, penalties: pd.DataFrame) -> pd.DataFrame:
                 logos.badge(
                     str(teams.get(driver, "")),
                     race.driver_styles.get(driver, {}).get("color"),
-                    race.year,
                 )
                 for driver in penalties["Driver"]
             ],
