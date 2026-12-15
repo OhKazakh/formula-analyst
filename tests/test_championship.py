@@ -151,7 +151,6 @@ def test_team_colours_and_penalties_come_from_the_drivers(results):
     )
 
     assert championship.team_colors(teams, styles) == {"Red": "#ff0000", "Blue": "#0000ff"}
-    assert championship.driver_teams(teams)["CCC"] == "Blue"
     assert championship.penalties(official, teams, 2) == {"Red": -10.0, "Blue": -10.0}
 
 

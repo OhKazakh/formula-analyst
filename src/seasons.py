@@ -25,7 +25,6 @@ RESULT_COLUMNS = [
     "Status",
 ]
 TEAM_COLUMNS = ["Round", "Team", "Position", "Points", "Wins"]
-SCHEDULE_COLUMNS = ["Round", "EventName", "Country", "Location", "Sprint", "Date"]
 SPRINT_FORMATS = {"sprint", "sprint_shootout", "sprint_qualifying"}
 
 

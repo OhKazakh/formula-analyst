@@ -124,32 +124,23 @@ def test_race_dir_slug(event, expected):
     assert races.race_dir(Path("data"), 2024, 16, event) == Path("data", "2024", expected)
 
 
-def test_load_race_prefers_saved_copy(tmp_path, monkeypatch):
+def test_load_race_reads_the_saved_copy(tmp_path):
     races.save_race(make_race(), tmp_path)
-    monkeypatch.setattr(races, "load_live_race", lambda *_: pytest.fail("downloaded a saved race"))
 
     race = races.load_race(2024, "Italian Grand Prix", root=tmp_path)
 
     assert race.event == "Italian Grand Prix"
 
 
-def test_load_race_downloads_unsaved_race(tmp_path, monkeypatch):
-    downloaded = make_race(1, "Bahrain Grand Prix")
-    monkeypatch.setattr(races, "load_live_race", lambda year, event, session: downloaded)
-
-    assert races.load_race(2024, "Bahrain Grand Prix", root=tmp_path) is downloaded
+def test_load_race_without_a_saved_copy(tmp_path):
+    with pytest.raises(races.RaceDataUnavailable, match="Bahrain"):
+        races.load_race(2024, "Bahrain Grand Prix", root=tmp_path)
 
 
 def test_trace_returns_one_drivers_telemetry():
     trace = make_race().trace("AAA")
 
     assert trace["Speed"].tolist() == [300.0, 305.0]
-
-
-def test_live_timing_unavailable_when_forced_offline(monkeypatch):
-    monkeypatch.setenv(races.OFFLINE_ENV, "1")
-
-    assert races.live_timing_available() is False
 
 
 def test_clean_compounds_turns_placeholders_into_missing_values():
@@ -207,27 +198,6 @@ def test_track_map_applies_rotation():
     )
 
 
-def test_team_radio_captures_read_lists_and_numbered_updates():
-    stream = [
-        [
-            "00:00:01",
-            {"Captures": [{"Utc": "2024-09-01T12:00:00Z", "RacingNumber": "16", "Path": "a.mp3"}]},
-        ],
-        [
-            "00:00:02",
-            {
-                "Captures": {
-                    "1": {"Utc": "2024-09-01T12:01:00.5Z", "RacingNumber": "81", "Path": "b.mp3"}
-                }
-            },
-        ],
-    ]
-
-    captures = races.team_radio_captures(stream)
-
-    assert [capture["Path"] for capture in captures] == ["a.mp3", "b.mp3"]
-
-
 def test_round_trip_keeps_weather_messages_and_radio(tmp_path):
     weather = pd.DataFrame(
         {
@@ -258,7 +228,6 @@ def test_round_trip_keeps_weather_messages_and_radio(tmp_path):
     pd.testing.assert_frame_equal(loaded.weather, weather)
     pd.testing.assert_frame_equal(loaded.messages, messages)
     pd.testing.assert_frame_equal(loaded.radio, radio)
-    assert races.bundle_format(path) == races.FORMAT_VERSION
 
 
 def test_other_sessions_are_saved_beside_the_race_and_borrow_its_circuit(tmp_path):

@@ -183,6 +183,7 @@ def rejoin_figure(result: Rejoin, styles: analysis.Styles, lap_time: float) -> g
             hovertemplate="<b>%{customdata[0]}</b> · +%{customdata[1]:.1f} s<extra></extra>",
         )
     )
+    # A label within 7 degrees of the one before moves to the outer ring, so names don't overlap.
     angles, radii, last = [angle(gap) for gap in others["Gap"]], [], None
     for a in angles:
         close = last is not None and abs(a - last[0]) < 7

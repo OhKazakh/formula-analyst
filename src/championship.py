@@ -93,11 +93,6 @@ def team_colors(results: pd.DataFrame, styles: Styles) -> dict[str, str]:
     return colors
 
 
-def driver_teams(results: pd.DataFrame) -> dict[str, str]:
-    latest = results.sort_values("Round").drop_duplicates("Driver", keep="last")
-    return dict(zip(latest["Driver"], latest["Team"], strict=True))
-
-
 def penalties(official: pd.DataFrame, results: pd.DataFrame, after_round: int) -> dict[str, float]:
     scored = results[results["Round"] <= after_round].groupby("Team")["Points"].sum()
     standings = team_standings(official, after_round).set_index("Team")["Points"]

@@ -7,7 +7,6 @@ from src import telemetry
 from src.charts import OUTLINE, Styles, driver_style, finish
 
 SECTORS = ["Sector1", "Sector2", "Sector3"]
-TRAPS = ["SpeedI1", "SpeedI2", "SpeedFL", "SpeedST"]
 
 
 def has_sectors(laps: pd.DataFrame) -> bool:

@@ -1,5 +1,4 @@
 import html
-from datetime import date
 
 import pandas as pd
 import streamlit as st
@@ -31,7 +30,6 @@ from views.telemetry_tab import telemetry_tab
 from views.text import plural
 from views.timing_tab import timing_tab
 
-FIRST_SEASON = 2018
 TABS = {
     "race": ["Overview", "Timing", "Replay", "Pace", "Strategy", "Telemetry"],
     "qualifying": ["Results", "Sectors", "Telemetry", "Conditions"],
@@ -99,16 +97,6 @@ def flag(country: str | None) -> str:
     return "".join(chr(0x1F1E6 + ord(letter) - ord("A")) for letter in code)
 
 
-def season_events(year: int, bundled: pd.DataFrame, online: bool) -> list[str]:
-    offline_events = bundled.loc[bundled["Year"] == year, "EventName"].unique().tolist()
-    if not online:
-        return offline_events
-    try:
-        return data.calendar(year)["EventName"].tolist()
-    except Exception:
-        return offline_events
-
-
 # The app opens on the most recent race, not a weekend still under way.
 def latest_race(year: int, bundled: pd.DataFrame, events: list[str]) -> str:
     season = bundled[(bundled["Year"] == year) & (bundled["Session"] == races.RACE)]
@@ -122,16 +110,10 @@ def bundled_season(year: int, bundle_version: str) -> seasons.Season | None:
     return data.season(year, bundle_version)
 
 
-def event_countries(year: int, bundle_version: str, online: bool) -> dict[str, str]:
+def event_countries(year: int, bundle_version: str) -> dict[str, str]:
     season = bundled_season(year, bundle_version)
     if season is not None and "Country" in season.schedule.columns:
         return dict(zip(season.schedule["EventName"], season.schedule["Country"], strict=True))
-    if online:
-        try:
-            calendar = data.calendar(year)
-        except Exception:
-            return {}
-        return dict(zip(calendar["EventName"], calendar["Country"], strict=True))
     return {}
 
 
@@ -164,15 +146,10 @@ def pick_session(year: int, event: str, names: list[str]) -> str:
 
 def sidebar(bundle_version: str) -> tuple[int, str, str]:
     bundled = data.bundled_sessions(bundle_version)
-    online = data.live_timing()
-
-    years_available = set(bundled["Year"])
-    if online:
-        years_available |= set(range(FIRST_SEASON, date.today().year + 1))
-    if not years_available:
+    if bundled.empty:
         st.sidebar.error("No race data is available.")
         st.stop()
-    years = sorted(years_available, reverse=True)
+    years = sorted(set(bundled["Year"]), reverse=True)
 
     def choose_year() -> int:
         wanted = remembered_season() or requested_int("season")
@@ -182,11 +159,8 @@ def sidebar(bundle_version: str) -> tuple[int, str, str]:
         "Season", years, index=initial("race_season", choose_year), key="race_season"
     )
 
-    events = season_events(year, bundled, online)
-    if not events:
-        st.sidebar.warning("No completed races for this season yet.")
-        st.stop()
-    countries = event_countries(year, bundle_version, online)
+    events = bundled.loc[bundled["Year"] == year, "EventName"].unique().tolist()
+    countries = event_countries(year, bundle_version)
 
     def choose_event() -> int:
         # The round picked on the championship page wins over the link the visit started from.

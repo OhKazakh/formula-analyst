@@ -20,19 +20,9 @@ def bundle_version() -> str:
     return races.bundle_version()
 
 
-@st.cache_data(ttl="1h", show_spinner=False)
-def live_timing() -> bool:
-    return races.live_timing_available()
-
-
 @st.cache_data(show_spinner=False)
 def bundled_sessions(bundle_version: str) -> pd.DataFrame:
     return races.saved_sessions()
-
-
-@st.cache_data(ttl="1d", show_spinner=False)
-def calendar(year: int) -> pd.DataFrame:
-    return races.race_calendar(year)
 
 
 @st.cache_data(show_spinner=False, max_entries=16)

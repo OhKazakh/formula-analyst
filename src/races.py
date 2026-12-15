@@ -3,34 +3,22 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-import os
 import re
 import unicodedata
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import fastf1
-import fastf1.plotting
 import numpy as np
 import pandas as pd
-import requests
-from fastf1 import _api as live_timing
-from fastf1.core import Session
-from fastf1.exceptions import DataNotLoadedError
-from fastf1.mvapi.api import get_circuit
 
-from src.analysis import fastest_lap
 from src.charts import Styles
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE_DIR = ROOT / "cache"
 DATA_DIR = ROOT / "data"
 
-OFFLINE_ENV = "FORMULA_ANALYST_OFFLINE"
 SAME_LAYOUT = 0.02  # lap lengths this close count as the same layout of a circuit
-LIVE_TIMING = "https://livetiming.formula1.com"
-# The archive itself needs an F1 TV login since October 2026, so probe a file inside it.
-LIVE_TIMING_PROBE = f"{LIVE_TIMING}/static/2024/Index.json"
 # FastF1 quietly falls back to the live timing index when its own schedule can't be fetched,
 # and that index numbers rounds differently (it counts the cancelled 2023 Imola race).
 SCHEDULE_BACKEND = "fastf1"
@@ -142,18 +130,6 @@ def enable_cache(cache_dir: Path = CACHE_DIR) -> None:
     fastf1.Cache.enable_cache(str(cache_dir))
 
 
-def live_timing_available(timeout: float = 5.0) -> bool:
-    if os.environ.get(OFFLINE_ENV):
-        return False
-    try:
-        response = requests.get(
-            LIVE_TIMING_PROBE, headers={"User-Agent": "BestHTTP"}, timeout=timeout
-        )
-    except requests.RequestException:
-        return False
-    return response.ok
-
-
 def event_schedule(year: int) -> pd.DataFrame:
     return fastf1.get_event_schedule(year, include_testing=False, backend=SCHEDULE_BACKEND)
 
@@ -169,8 +145,11 @@ def load_race(year: int, event: str, session: str = RACE, root: Path = DATA_DIR)
     saved = saved_sessions(root)
     weekend = saved[(saved["Year"] == year) & (saved["EventName"] == event)]
     match = weekend[weekend["Session"] == session]
-    saved_path = None if match.empty else match["Path"].iloc[0]
-    race = read_race(saved_path) if saved_path else load_live_race(year, event, session)
+    if match.empty:
+        raise RaceDataUnavailable(
+            f"There's no saved data for the {year} {event} {session.lower()}."
+        )
+    race = read_race(match["Path"].iloc[0])
     main = weekend[weekend["Session"] == RACE]
     if session != RACE and race.track.empty and not main.empty:
         # Other sessions borrow the circuit from the race, and its colours for anyone missing.
@@ -221,63 +200,6 @@ def circuit_from_another_year(
     return None
 
 
-def load_live_race(year: int, event: str, session: str = RACE) -> Race:
-    loaded = fastf1.get_session(year, event, session, backend=SCHEDULE_BACKEND)
-    loaded.load(weather=True, messages=True)
-    name = f"{year} {event}" if session == RACE else f"{year} {event} {session.lower()}"
-    try:
-        laps = loaded.laps
-    except DataNotLoadedError as exc:
-        raise RaceDataUnavailable(f"Lap timing data for the {name} isn't available.") from exc
-    if laps.empty:
-        raise RaceDataUnavailable(f"No laps were recorded for the {name}.")
-    return race_from_session(loaded, session)
-
-
-def race_from_session(session: Session, name: str = RACE) -> Race:
-    laps = _lap_table(session, name in QUALIFYING)
-    order = _finishing_order(session, laps)
-    if name in PRACTICE:
-        order = fastest_first(order, laps)
-    if name == RACE:
-        corners = _corners(session)
-        track, map_corners = _track_map(session, corners)
-    else:
-        corners = pd.DataFrame(columns=CORNER_COLUMNS)
-        track = pd.DataFrame(columns=TRACK_COLUMNS)
-        map_corners = pd.DataFrame(columns=MAP_CORNER_COLUMNS)
-    return Race(
-        year=int(session.event.year),
-        round_number=int(session.event["RoundNumber"]),
-        event=str(session.event["EventName"]),
-        total_laps=int(session.total_laps or laps["LapNumber"].max()),
-        order=order,
-        laps=laps,
-        telemetry=(
-            pd.DataFrame(columns=TELEMETRY_COLUMNS)
-            if name in PRACTICE
-            else _fastest_lap_telemetry(session, laps)
-        ),
-        corners=corners,
-        driver_styles=_driver_styles(session, order),
-        compound_colors=dict(fastf1.plotting.get_compound_mapping(session)),
-        track=track,
-        map_corners=map_corners,
-        weather=_weather(session),
-        messages=_messages(session),
-        radio=_team_radio(session),
-        session=name,
-    )
-
-
-def _finishing_order(session: Session, laps: pd.DataFrame) -> list[str]:
-    try:
-        order = session.results["Abbreviation"].dropna().tolist()
-    except (DataNotLoadedError, KeyError):
-        order = []
-    return order + [driver for driver in laps["Driver"].unique() if driver not in order]
-
-
 # FastF1 has no classification for practice and lists drivers by car number instead.
 def fastest_first(order: list[str], laps: pd.DataFrame) -> list[str]:
     best = laps[laps["IsPersonalBest"]].groupby("Driver")["LapTimeSeconds"].min()
@@ -297,151 +219,6 @@ def tyre_stints(laps: pd.DataFrame) -> pd.DataFrame:
     new_set = previous["Stint"].isna() | ((ordered["Stint"] != previous["Stint"]) & ~continued)
     stints = new_set.astype(int).groupby(ordered["Driver"]).cumsum().astype(float)
     return laps.assign(Stint=stints.where(ordered["Stint"].notna()).reindex(laps.index))
-
-
-def _lap_table(session: Session, qualifying: bool = False) -> pd.DataFrame:
-    laps = pd.DataFrame(session.laps, copy=True)
-    laps["Part"] = 0
-    laps["Deleted"] = laps["Deleted"].fillna(False).astype(bool)
-    if qualifying:
-        for part, rows in enumerate(session.laps.split_qualifying_sessions(), start=1):
-            if rows is not None:
-                laps.loc[rows.index, "Part"] = part
-    laps["LapTimeSeconds"] = laps["LapTime"].dt.total_seconds()
-    laps["Compound"] = clean_compounds(laps["Compound"])
-    laps["IsAccurate"] = laps["IsAccurate"].astype(bool)
-    laps["IsPersonalBest"] = laps["IsPersonalBest"].astype(bool)
-    for number in (1, 2, 3):
-        laps[f"Sector{number}"] = laps[f"Sector{number}Time"].dt.total_seconds()
-    return tyre_stints(laps[LAP_COLUMNS + (["Part", "Deleted"] if qualifying else [])])
-
-
-def _fastest_lap_telemetry(session: Session, laps: pd.DataFrame) -> pd.DataFrame:
-    traces = []
-    for driver in laps["Driver"].unique():
-        lap = fastest_lap(laps, driver)
-        if lap is None:
-            continue
-        try:
-            car_data = session.laps.loc[lap.name].get_car_data().add_distance()
-        except (DataNotLoadedError, KeyError, ValueError):
-            continue
-        traces.append(
-            pd.DataFrame(
-                {
-                    "Driver": driver,
-                    "Distance": car_data["Distance"].to_numpy(dtype="float32"),
-                    "Speed": car_data["Speed"].to_numpy(dtype="int16"),
-                    "Time": car_data["Time"].dt.total_seconds().to_numpy(dtype="float32"),
-                    "RPM": car_data["RPM"].to_numpy(dtype="int16"),
-                    "Gear": car_data["nGear"].to_numpy(dtype="int8"),
-                    "Throttle": car_data["Throttle"].clip(0, 100).to_numpy(dtype="int8"),
-                    "Brake": car_data["Brake"].astype(bool).to_numpy(),
-                    "DRS": (car_data["DRS"] >= DRS_OPEN).to_numpy(),
-                }
-            )
-        )
-    if not traces:
-        return pd.DataFrame(columns=TELEMETRY_COLUMNS)
-    return pd.concat(traces, ignore_index=True)
-
-
-def _weather(session: Session) -> pd.DataFrame:
-    try:
-        weather = session.weather_data
-    except DataNotLoadedError:
-        return pd.DataFrame(columns=WEATHER_COLUMNS)
-    if weather is None or weather.empty:
-        return pd.DataFrame(columns=WEATHER_COLUMNS)
-    return pd.DataFrame(
-        {
-            "Time": weather["Time"].dt.total_seconds().to_numpy(),
-            "AirTemp": weather["AirTemp"].to_numpy(dtype=float),
-            "TrackTemp": weather["TrackTemp"].to_numpy(dtype=float),
-            "Humidity": weather["Humidity"].to_numpy(dtype=float),
-            "Rainfall": weather["Rainfall"].astype(bool).to_numpy(),
-            "WindSpeed": weather["WindSpeed"].to_numpy(dtype=float),
-        }
-    )
-
-
-def _session_seconds(session: Session, utc: pd.Series) -> np.ndarray:
-    try:
-        start = session.t0_date
-    except DataNotLoadedError:
-        start = None
-    if start is None:
-        return np.full(len(utc), np.nan)
-    return (pd.Series(utc) - start).dt.total_seconds().to_numpy()
-
-
-def _messages(session: Session) -> pd.DataFrame:
-    try:
-        messages = session.race_control_messages
-    except DataNotLoadedError:
-        return pd.DataFrame(columns=MESSAGE_COLUMNS)
-    if messages is None or messages.empty:
-        return pd.DataFrame(columns=MESSAGE_COLUMNS)
-    return pd.DataFrame(
-        {
-            "Time": _session_seconds(session, messages["Time"]),
-            "Lap": pd.to_numeric(messages["Lap"], errors="coerce").to_numpy(),
-            "Category": messages["Category"].astype(str).to_numpy(),
-            "Flag": messages["Flag"].fillna("").astype(str).to_numpy(),
-            "Message": messages["Message"].astype(str).to_numpy(),
-        }
-    )
-
-
-def team_radio_captures(stream: list) -> list[dict]:
-    captures = []
-    for _, payload in stream or []:
-        items = payload.get("Captures", []) if isinstance(payload, dict) else []
-        captures.extend(items.values() if isinstance(items, dict) else items)
-    return captures
-
-
-def _team_radio(session: Session) -> pd.DataFrame:
-    try:
-        captures = team_radio_captures(live_timing.fetch_page(session.api_path, "team_radio"))
-        drivers = session.results.set_index("DriverNumber")["Abbreviation"]
-    except Exception:
-        return pd.DataFrame(columns=RADIO_COLUMNS)
-    if not captures:
-        return pd.DataFrame(columns=RADIO_COLUMNS)
-    utc = pd.to_datetime(
-        [capture["Utc"] for capture in captures], utc=True, format="ISO8601"
-    ).tz_convert(None)
-    radio = pd.DataFrame(
-        {
-            "Time": _session_seconds(session, utc),
-            "Driver": [
-                drivers.get(capture["RacingNumber"], capture["RacingNumber"])
-                for capture in captures
-            ],
-            "Url": [f"{LIVE_TIMING}{session.api_path}{capture['Path']}" for capture in captures],
-        }
-    )
-    return radio.sort_values("Time", ignore_index=True)
-
-
-def _corners(session: Session) -> pd.DataFrame:
-    try:
-        corners = session.get_circuit_info().corners
-    except Exception:
-        return pd.DataFrame(columns=CORNER_COLUMNS)
-    return corners[CORNER_COLUMNS].reset_index(drop=True)
-
-
-def _track_map(session: Session, corners: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    try:
-        circuit_key = session.session_info["Meeting"]["Circuit"]["Key"]
-        circuit = get_circuit(year=int(session.event.year), circuit_key=circuit_key)
-        if circuit and circuit.get("x"):
-            return track_map(circuit, corners)
-    except Exception:
-        pass
-    return pd.DataFrame(columns=TRACK_COLUMNS), pd.DataFrame(columns=MAP_CORNER_COLUMNS)
 
 
 def _rotation(degrees: float) -> np.ndarray:
@@ -482,21 +259,6 @@ def track_map(circuit: dict, corners: pd.DataFrame) -> tuple[pd.DataFrame, pd.Da
         x, y = (position + CORNER_LABEL_OFFSET * direction) @ rotation
         labels.append((f"{corner['number']}{corner.get('letter', '')}", x, y))
     return track, pd.DataFrame(labels, columns=MAP_CORNER_COLUMNS)
-
-
-def _driver_styles(session: Session, drivers: list[str]) -> Styles:
-    styles = {}
-    for driver in drivers:
-        try:
-            style = fastf1.plotting.get_driver_style(
-                driver, ["color", "linestyle"], session, colormap="official"
-            )
-        # FastF1 trips over drivers listed without a team colour, like some first-practice
-        # stand-ins, and then fails for everyone in the session.
-        except (KeyError, ValueError, AttributeError):
-            continue
-        styles[driver] = {"color": style["color"], "linestyle": style["linestyle"]}
-    return styles
 
 
 def slugify(name: str) -> str:
@@ -550,10 +312,6 @@ def save_race(race: Race, root: Path = DATA_DIR) -> Path:
 
 def read_optional(path: Path, columns: list[str]) -> pd.DataFrame:
     return pd.read_parquet(path) if path.exists() else pd.DataFrame(columns=columns)
-
-
-def bundle_format(path: Path) -> int:
-    return json.loads((path / "race.json").read_text()).get("format", 1)
 
 
 def read_race(path: Path) -> Race:

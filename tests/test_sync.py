@@ -2,7 +2,7 @@ import fastf1
 import pandas as pd
 import pytest
 
-from src import ideal_lap, race_model, races, seasons, sync, team_logos
+from src import ideal_lap, model, race_model, races, seasons, sync, team_logos
 
 WEEKEND = ["Practice 1", "Practice 2", "Practice 3", "Qualifying", races.RACE]
 # Hours from now: practice and qualifying are done, the race starts in two hours.
@@ -59,10 +59,11 @@ def test_predictions_are_retrained_when_only_the_results_change(
     monkeypatch.setattr(seasons, "fetch_season", lambda year, saved: season(late_position))
     monkeypatch.setattr(seasons, "save_season", lambda new: disk.append(new) or races.DATA_DIR)
     monkeypatch.setattr(team_logos, "fetch_logos", lambda year, names: [])
+    monkeypatch.setattr(sync, "sync_races", lambda *args: 0)
     monkeypatch.setattr(race_model, "build", lambda: built.append("race") or races.DATA_DIR)
     monkeypatch.setattr(ideal_lap, "build", lambda: built.append("lap") or races.DATA_DIR)
 
-    assert sync.main(["2026", "--results-only"]) == 0
+    assert sync.main(["2026"]) == 0
 
     assert built == (["race"] if rebuilds else [])
 
@@ -117,7 +118,9 @@ def test_refresh_downloads_only_the_latest_saved_weekend(monkeypatch, events_sav
     monkeypatch.setattr(seasons, "fetch_season", lambda year, previous: season)
     monkeypatch.setattr(seasons, "save_season", lambda new: races.DATA_DIR)
     monkeypatch.setattr(team_logos, "fetch_logos", lambda year, names: [])
+    for module in (model, race_model, ideal_lap):
+        monkeypatch.setattr(module, "build", lambda: races.DATA_DIR)
 
-    assert sync.main(["2026", "--refresh", "--skip-model"]) == 0
+    assert sync.main(["2026", "--refresh"]) == 0
 
     assert asked == [expected]
