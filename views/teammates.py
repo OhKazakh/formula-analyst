@@ -108,7 +108,7 @@ def teammates_view(
         width="stretch",
         height=35 * (len(shown) + 1) + 3,
         column_config={
-            "Badge": st.column_config.ImageColumn("Badge", width=40),
+            "Badge": st.column_config.ImageColumn("Badge", width=52),
             "Team": st.column_config.TextColumn(width=116),
             "Driver": st.column_config.TextColumn(width=144),
             "Qualifying": st.column_config.TextColumn(

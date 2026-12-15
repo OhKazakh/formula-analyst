@@ -361,7 +361,7 @@ def outlook_table(race: TitleRace, colors: dict[str, str]) -> pd.DataFrame:
 TABLE_WIDTH = 980
 WIDTHS = {
     "Pos": 40,
-    "Badge": 40,
+    "Badge": 52,
     "Driver": 144,
     "Team": 116,
     "Points": 56,
