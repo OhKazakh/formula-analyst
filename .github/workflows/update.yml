@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: update-data
@@ -22,6 +22,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: OhKazakh/formula-analyst-data
+          token: ${{ secrets.DATA_REPO_TOKEN }}
+          path: data
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
@@ -35,13 +40,13 @@ jobs:
         continue-on-error: true
       - name: Commit new data
         run: |
-          git add data
-          if git diff --cached --quiet; then
+          git -C data add -A
+          if git -C data diff --cached --quiet; then
             echo "No new data."
             exit 0
           fi
-          message=$(git diff --cached --name-only --diff-filter=A -- data | python -m src.changes)
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "$message"
-          git push
+          message=$(git -C data diff --cached --name-only --diff-filter=A | sed 's|^|data/|' | python -m src.changes)
+          git -C data config user.name "github-actions[bot]"
+          git -C data config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C data commit -m "$message"
+          git -C data push

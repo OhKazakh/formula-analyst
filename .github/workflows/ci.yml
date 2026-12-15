@@ -13,6 +13,11 @@ jobs:
         python-version: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: OhKazakh/formula-analyst-data
+          token: ${{ secrets.DATA_REPO_TOKEN }}
+          path: data
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
@@ -27,6 +32,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: OhKazakh/formula-analyst-data
+          token: ${{ secrets.DATA_REPO_TOKEN }}
+          path: data
       - run: docker compose up --build --detach --wait
       - name: Reach the app through Nginx, WebSocket included
         run: |

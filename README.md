@@ -50,7 +50,7 @@ docker compose up --build
 
 ## Data
 
-Every session ships with the app as Parquet files in `data/`. Formula 1 put its timing archive behind an F1 TV login in October 2026, so new sessions come from OpenF1, which is free. A GitHub Actions job runs every two hours over race weekends, so each session appears within a couple of hours of its end. It also updates the championship and retrains the models. Each Wednesday it downloads the latest weekend again, to pick up what was published or corrected since. OpenF1's live data is paid, so the app shows sessions once they're over. To run it by hand:
+The sessions are Parquet files in `data/`. They live in a separate private repo, not in this one: the app downloads them when it starts if `DATA_REPO_TOKEN` is set to a GitHub token that can read that repo, and on a fresh clone `data/` is empty. Formula 1 put its timing archive behind an F1 TV login in October 2026, so new sessions come from OpenF1, which is free. A GitHub Actions job runs every two hours over race weekends, so each session appears within a couple of hours of its end. It also updates the championship and retrains the models. Each Wednesday it downloads the latest weekend again, to pick up what was published or corrected since. OpenF1's live data is paid, so the app shows sessions once they're over. To run it by hand:
 
 ```bash
 pip install -r requirements-dev.txt

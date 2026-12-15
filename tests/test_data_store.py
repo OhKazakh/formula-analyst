@@ -1,4 +1,5 @@
 import io
+import shutil
 import tarfile
 
 import pytest
@@ -70,6 +71,15 @@ def test_does_not_download_again_while_the_commit_is_unchanged(tmp_path, github)
 
     assert data_store.sync("secret", data) is False
     assert github["asked"] == ["commits/main", f"tarball/{SHA}", "commits/main"]
+
+
+def test_downloads_again_when_the_data_folder_has_been_deleted(tmp_path, github):
+    data = tmp_path / "data"
+    data_store.sync("secret", data)
+    shutil.rmtree(data)
+
+    assert data_store.sync("secret", data) is True
+    assert (data / "2026" / "results.parquet").exists()
 
 
 def test_replaces_the_old_data_and_leaves_no_scratch_folder(tmp_path, github):

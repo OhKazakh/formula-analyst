@@ -28,7 +28,7 @@ def sync(token: str, data_dir: Path = DATA_DIR) -> bool:
     """Replace data_dir with the data repo's latest commit; False when it already holds it."""
     sha_file = data_dir.with_name(data_dir.name + ".sha")
     sha = _get("commits/main", token, "application/vnd.github.sha").text.strip()
-    if sha_file.exists() and sha_file.read_text() == sha:
+    if data_dir.exists() and sha_file.exists() and sha_file.read_text() == sha:
         return False
     # The scratch folder sits beside data_dir so the renames stay on one filesystem.
     with (
