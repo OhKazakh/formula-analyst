@@ -1,8 +1,26 @@
+import logging
+import os
+
+import requests
 import streamlit as st
 
+from src import data_store
 from views import pages, theme
 
+log = logging.getLogger(__name__)
+
+
+@st.cache_resource(ttl="10m", show_spinner="Loading the latest data")
+def refresh_data(token: str) -> None:
+    try:
+        data_store.sync(token)
+    except requests.RequestException as error:
+        log.warning("Data refresh failed, keeping the data on disk: %s", error)
+
+
 st.set_page_config(page_title="Formula Analyst", page_icon="🏁", layout="wide")
+if token := os.environ.get("DATA_REPO_TOKEN"):
+    refresh_data(token)
 st.html(theme.GLOBAL_STYLE)
 
 page = st.navigation(pages.ALL)
