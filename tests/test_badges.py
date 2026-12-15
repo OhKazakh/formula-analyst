@@ -2,6 +2,7 @@ import base64
 
 import pytest
 
+from src.charts import contrast
 from views import logos, tyres
 
 
@@ -41,3 +42,14 @@ def test_tyre_history_is_drawn_at_a_fixed_width():
     assert 'width="112"' in natural
     assert 'width="120"' in fixed
     assert "scale(" in fixed
+
+
+@pytest.mark.parametrize("color", ["#0090FF", "#ED1C24", "#358C75", "#787878", "#F91536"])
+def test_badge_letters_reach_4_5_to_1(color):
+    fill, ink = logos.tile(color)
+    assert contrast(fill, ink) >= 4.5
+
+
+def test_tyre_letter_turns_white_where_the_compound_colour_is_too_dim():
+    assert 'fill="#FFFFFF">W</text>' in svg(tyres.badge("WET", {"WET": "#0067AD"}))
+    assert 'fill="#FFD12E">M</text>' in svg(tyres.badge("MEDIUM", {"MEDIUM": "#FFD12E"}))

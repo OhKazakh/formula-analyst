@@ -1,7 +1,8 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
+<title>Race replay</title>
 <style>
 @font-face { font-family: "Titillium Web"; font-weight: 400; src: url("app/static/fonts/TitilliumWeb-Regular.woff2") format("woff2"); }
 @font-face { font-family: "Titillium Web"; font-weight: 600; src: url("app/static/fonts/TitilliumWeb-SemiBold.woff2") format("woff2"); }
@@ -62,7 +63,7 @@ input[type=range] { flex: 1; min-width: 140px; accent-color: var(--red); }
 <body>
 <div class="replay">
   <div class="stage">
-    <canvas id="map" aria-label="Track map with every car's position"></canvas>
+    <canvas id="map" role="img" aria-label="Track map with every car's position"></canvas>
     <div class="controls">
       <button class="play" id="play" aria-label="Play"></button>
       <div class="speeds" id="speeds" role="group" aria-label="Playback speed"></div>
@@ -74,7 +75,7 @@ input[type=range] { flex: 1; min-width: 140px; accent-color: var(--red); }
     <header>
       <div class="lap" id="lap"></div>
       <div class="mode" id="mode" role="group" aria-label="Gaps">
-        <button data-mode="interval" class="on">Interval</button><button data-mode="leader">Leader</button>
+        <button data-mode="interval" class="on" aria-pressed="true">Interval</button><button data-mode="leader" aria-pressed="false">Leader</button>
       </div>
     </header>
     <div class="rows" id="rows"></div>
@@ -294,23 +295,26 @@ function setPlaying(value) {
 play.addEventListener("click", () => setPlaying(!playing));
 scrub.addEventListener("input", () => { time = scrub.value / 1000 * DATA.end; dirty = true; });
 document.addEventListener("keydown", event => {
-  if (event.code === "Space") { event.preventDefault(); setPlaying(!playing); }
+  if (event.code === "Space" && !event.target.closest("button, input")) { event.preventDefault(); setPlaying(!playing); }
 });
 
 const speeds = document.getElementById("speeds");
+// The filled colour is not the only sign of the chosen option.
+const select = (button, on) => { button.classList.toggle("on", on); button.setAttribute("aria-pressed", on); };
 SPEEDS.forEach(([label, value]) => {
   const button = document.createElement("button");
   button.textContent = label;
   button.className = value === speed ? "on" : "";
+  button.setAttribute("aria-pressed", value === speed);
   button.addEventListener("click", () => {
     speed = value;
-    [...speeds.children].forEach(child => child.classList.toggle("on", child === button));
+    [...speeds.children].forEach(child => select(child, child === button));
   });
   speeds.appendChild(button);
 });
 document.querySelectorAll("#mode button").forEach(button => button.addEventListener("click", () => {
   mode = button.dataset.mode;
-  document.querySelectorAll("#mode button").forEach(other => other.classList.toggle("on", other === button));
+  document.querySelectorAll("#mode button").forEach(other => select(other, other === button));
   dirty = true;
 }));
 

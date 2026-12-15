@@ -9,7 +9,7 @@ SECONDS = st.column_config.NumberColumn(format="%.3f")
 
 
 def driver_pace(race: races.Race, clean: pd.DataFrame) -> None:
-    st.subheader("How did each driver's pace change over the race?")
+    st.header("How did each driver's pace change over the race?")
     drivers = st.multiselect(
         "Drivers",
         race.drivers,
@@ -55,7 +55,7 @@ def driver_pace(race: races.Race, clean: pd.DataFrame) -> None:
 
 
 def team_pace(race: races.Race) -> None:
-    st.subheader("Which teams were quickest?")
+    st.header("Which teams were quickest?")
     pace = analysis.team_pace(race.laps)
     if pace.empty:
         st.info("This race has no representative laps to compare.")
@@ -86,7 +86,7 @@ def team_pace(race: races.Race) -> None:
 
 
 def lap_distribution(race: races.Race) -> None:
-    st.subheader("How consistent was each driver?")
+    st.header("How consistent was each driver?")
     drivers = st.multiselect(
         "Drivers",
         race.drivers,
@@ -107,7 +107,7 @@ def lap_distribution(race: races.Race) -> None:
 
 
 def sectors_section(race: races.Race) -> None:
-    st.subheader("Who was quickest in each sector?")
+    st.header("Who was quickest in each sector?")
     if not sectors.has_sectors(race.laps):
         st.info("Sector times aren't available for this session.")
         return
@@ -152,7 +152,7 @@ def sectors_section(race: races.Race) -> None:
 
 
 def speed_profile_section(race: races.Race) -> None:
-    st.subheader("Who ran low drag, and who ran downforce?")
+    st.header("Who ran low drag, and who ran downforce?")
     traces = {driver: race.trace(driver) for driver in race.drivers}
     profile = sectors.speed_profile(race.laps, traces, race.corners)
     if race.corners.empty or profile.empty:

@@ -7,7 +7,7 @@ from views.data import show
 from views.loading import loading
 from views.state import favourite
 
-BADGE = st.column_config.ImageColumn(" ", width=44)
+BADGE = st.column_config.ImageColumn("Team", width=44)
 COMPUTER_GAP = "vs computer"
 
 
@@ -92,7 +92,7 @@ def computer_text(drivers: pd.Series, versus: pd.Series) -> str:
 
 def qualifying_tab(race: races.Race, bundle_version: str) -> None:
     sprint = race.session != "Qualifying"
-    st.subheader("Who took pole for the sprint?" if sprint else "Who took pole?")
+    st.header("Who took pole for the sprint?" if sprint else "Who took pole?")
     results = sessions.qualifying_results(race.laps, race.order, race.session)
     labels = sessions.part_labels(race.session)
     if results.empty or results["Best"].isna().all():
@@ -150,7 +150,7 @@ def computer_section(
         )
     computer = results["Team"].map(cars)
     versus = best - computer
-    st.subheader("What was the perfect lap?" if missing else "Did anyone beat the computer?")
+    st.header("What was the perfect lap?" if missing else "Did anyone beat the computer?")
     for line in (perfect_lap_text(race.laps, best.min()), computer_text(results["Driver"], versus)):
         if line:
             st.markdown(line)
@@ -189,7 +189,7 @@ def computer_section(
 
 
 def practice_tab(race: races.Race) -> None:
-    st.subheader("Who was quickest?")
+    st.header("Who was quickest?")
     results = sessions.practice_results(race.laps)
     if results.empty:
         st.info("No lap times were set in this session.")

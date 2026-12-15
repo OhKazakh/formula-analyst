@@ -1,6 +1,6 @@
 import base64
 
-from src.charts import FALLBACK_COLOR, OUTLINE, contrast, hard_to_see
+from src.charts import FALLBACK_COLOR, OUTLINE, contrast, hard_to_see, rgb
 
 INITIALS = {
     "alfa romeo": "ALF",
@@ -30,12 +30,22 @@ def initials(team: str) -> str:
 
 
 def ink(color: str) -> str:
-    return LIGHT_INK if contrast(color, LIGHT_INK) >= 3 else DARK_INK
+    return max((LIGHT_INK, DARK_INK), key=lambda candidate: contrast(color, candidate))
+
+
+# Letters this small need 4.5:1. A few official reds and teals fall just short with either
+# ink, so the tile is darkened until white text passes; it stays recognisably the same colour.
+def tile(color: str) -> tuple[str, str]:
+    fill = color
+    while contrast(fill, ink(fill)) < 4.5 and fill != "#000000":
+        red, green, blue = (round(channel * 0.95) for channel in rgb(fill))
+        fill = f"#{red:02X}{green:02X}{blue:02X}"
+    return fill, ink(fill)
 
 
 def badge_svg(team: str, color: str | None) -> str:
     fill = color if color and color.startswith("#") else FALLBACK_COLOR
-    foreground = ink(fill)
+    fill, foreground = tile(fill)
     outline = f' stroke="{OUTLINE}" stroke-width="1.5"' if hard_to_see(fill) else ""
     square = (
         f'<rect x="0.75" y="0.75" width="{SIZE - 1.5}" height="{SIZE - 1.5}" rx="6" '

@@ -1,6 +1,6 @@
 import base64
 
-from src.charts import FALLBACK_COLOR
+from src.charts import FALLBACK_COLOR, contrast
 
 LETTERS = {
     "SOFT": "S",
@@ -20,13 +20,15 @@ GAP = 6
 
 
 def _badge(compound: str, color: str, centre: float) -> str:
+    # The ring keeps the compound colour; the letter turns white where that colour is under 4.5:1.
+    ink = color if contrast(color, RUBBER) >= 4.5 else LABEL
     letter = LETTERS.get(str(compound), "?")
     font = 12 if len(letter) == 1 else 9
     return (
         f'<circle cx="{centre}" cy="14" r="12" fill="{RUBBER}" stroke="{color}" stroke-width="3"/>'
         f'<text x="{centre}" y="{18 if font == 12 else 17}" text-anchor="middle" '
         f'font-family="Arial, Helvetica, sans-serif" font-size="{font}" font-weight="700" '
-        f'fill="{color}">{letter}</text>'
+        f'fill="{ink}">{letter}</text>'
     )
 
 

@@ -376,7 +376,7 @@ def table_config(columns: list[str]) -> dict:
     explanation = TABLE_WIDTH - sum(WIDTHS.get(column, 0) for column in columns)
     return {
         "Pos": st.column_config.NumberColumn(width=WIDTHS["Pos"]),
-        "Badge": st.column_config.ImageColumn(" ", width=WIDTHS["Badge"]),
+        "Badge": st.column_config.ImageColumn("Badge", width=WIDTHS["Badge"]),
         "Driver": st.column_config.TextColumn(width=WIDTHS["Driver"]),
         "Team": st.column_config.TextColumn(width=WIDTHS["Team"]),
         "Points": st.column_config.Column(width=WIDTHS["Points"]),
@@ -436,7 +436,7 @@ def drivers_view(season: seasons.Season, after: int, colors: dict[str, str]) -> 
         "wins." + chances_note(race)
     )
 
-    st.subheader("Points progression")
+    st.header("Points progression")
     leaders = with_favourite(
         table["Driver"].head(PROGRESSION_DRIVERS).tolist(), table["Driver"].tolist()
     )
@@ -453,7 +453,7 @@ def drivers_view(season: seasons.Season, after: int, colors: dict[str, str]) -> 
         config={"displayModeBar": False},
     )
 
-    st.subheader("Points per round")
+    st.header("Points per round")
     st.plotly_chart(
         championship.points_heatmap(
             season.results, season.schedule, table["Driver"].tolist(), after
@@ -500,7 +500,7 @@ def teams_view(season: seasons.Season, after: int, colors: dict[str, str]) -> No
         caption += " " + penalties_text(penalties)
     st.caption(caption + chances_note(race))
 
-    st.subheader("Points progression")
+    st.header("Points progression")
     teams = table["Team"].tolist()
     chosen = st.multiselect("Teams", teams, default=teams, key=f"team_progression-{season.year}")
     st.plotly_chart(
@@ -510,7 +510,7 @@ def teams_view(season: seasons.Season, after: int, colors: dict[str, str]) -> No
         config={"displayModeBar": False},
     )
 
-    st.subheader("Points per round")
+    st.header("Points per round")
     st.plotly_chart(
         championship.points_heatmap(season.results, season.schedule, teams, after, by="Team"),
         config={"displayModeBar": False},

@@ -13,7 +13,7 @@ HEIGHT = 600
 
 
 def replay_tab(race: races.Race, bundle_version: str) -> None:
-    st.subheader("How did the race unfold on track?")
+    st.header("How did the race unfold on track?")
     if race.track.empty or not {"LapStartTime", "Time"} <= set(race.laps.columns):
         st.info("A track map isn't available for this session.")
         return

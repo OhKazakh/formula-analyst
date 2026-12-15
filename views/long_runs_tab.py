@@ -10,7 +10,7 @@ PER_LAP = st.column_config.NumberColumn("Degradation", format="%+.3f s/lap")
 
 
 def long_runs_tab(race: races.Race) -> None:
-    st.subheader("Who looked quickest on a long run?")
+    st.header("Who looked quickest on a long run?")
     runs = sessions.long_runs(race.laps)
     if runs.empty:
         st.info(
@@ -55,7 +55,7 @@ def long_runs_tab(race: races.Race) -> None:
         hide_index=True,
         width="stretch",
         column_config={
-            "Badge": st.column_config.ImageColumn(" ", width=44),
+            "Badge": st.column_config.ImageColumn("Team", width=44),
             "Tyre": st.column_config.ImageColumn("Tyre", width=60),
             "Degradation": PER_LAP,
         },

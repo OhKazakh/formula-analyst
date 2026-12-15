@@ -6,7 +6,7 @@ from views import logos, theme, tyres
 from views.data import show
 from views.state import favourite, race_key, with_favourite
 
-BADGE = st.column_config.ImageColumn(" ", width="small")
+BADGE = st.column_config.ImageColumn("Team", width="small")
 UNCLASSIFIED = {"Disqualified": "DSQ", "Did not start": "DNS", "Withdrew": "WD"}
 LAP_TABLE_DRIVERS = 4
 HISTORY_WIDTH = 220
@@ -129,7 +129,7 @@ def lap_summary(standing: pd.DataFrame, lap: int, total: int) -> str:
 
 
 def tower_section(race: races.Race, season: seasons.Season | None) -> None:
-    st.subheader("Where was everyone after each lap?")
+    st.header("Where was everyone after each lap?")
     total = int(race.laps.dropna(subset=["Time"])["LapNumber"].max())
     lap = (
         st.slider("After lap", 1, total, total, key=race_key(race, "tower_lap"))
@@ -152,7 +152,7 @@ def tower_section(race: races.Race, season: seasons.Season | None) -> None:
         height=35 * (len(table) + 1) + 3,
         column_config={
             "Pos": st.column_config.NumberColumn(width=44),
-            "Team": st.column_config.ImageColumn(" ", width=44),
+            "Team": st.column_config.ImageColumn("Team", width=44),
             "Driver": st.column_config.TextColumn(width=56),
             "Interval": st.column_config.TextColumn(width=70),
             "Gap": st.column_config.TextColumn(width=82),
@@ -200,7 +200,7 @@ def lap_table(race: races.Race, drivers: list[str]) -> tuple[pd.DataFrame, pd.Da
 
 
 def lap_by_lap(race: races.Race) -> None:
-    st.subheader("How did their lap times compare, lap by lap?")
+    st.header("How did their lap times compare, lap by lap?")
     chosen = favourite()
     drivers = st.multiselect(
         "Drivers",
@@ -221,7 +221,10 @@ def lap_by_lap(race: races.Race) -> None:
         column_config={
             "Lap": st.column_config.NumberColumn(width=50),
             **{driver: st.column_config.TextColumn(width=120) for driver in drivers},
-            **{f"{driver} tyre": st.column_config.ImageColumn(" ", width=70) for driver in drivers},
+            **{
+                f"{driver} tyre": st.column_config.ImageColumn(f"{driver} tyre", width=70)
+                for driver in drivers
+            },
         },
     )
     st.caption(

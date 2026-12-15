@@ -25,6 +25,8 @@ GLOBAL_STYLE = """<style>
 [data-testid="stTab"][aria-selected="true"] {
   background: #E10600; border-color: #E10600; color: #FFFFFF;
 }
+/* Streamlit's own halo is a 50% red glow, about 2.5:1 on the page; a solid ring clears 3:1. */
+:is(a, button, [role="button"]):focus-visible { outline: 2px solid #E10600; outline-offset: 2px; }
 [data-testid="stTab"][data-focus-visible] { outline: 2px solid #E10600; outline-offset: 2px; }
 </style>"""
 

@@ -17,7 +17,7 @@ from views.state import (
 )
 from views.text import plural
 
-BADGE = st.column_config.ImageColumn(" ", width=44)
+BADGE = st.column_config.ImageColumn("Team", width=44)
 PLACE = st.column_config.NumberColumn(width=84)
 NAME = st.column_config.TextColumn(width=180)
 OUTCOME_WIDTH = 104
@@ -123,7 +123,7 @@ def how_it_works(bundle_version: str) -> str:
 def review(weekend: Weekend, bundle_version: str, heading: str) -> None:
     """How a race went against its prediction."""
     predicted = weekend_predictions(weekend, bundle_version)
-    st.subheader(heading)
+    st.header(heading)
     # The pick stands even if that driver didn't start.
     picked = predicted.loc[predicted["Predicted"].idxmin()]
     raced = predicted.dropna(subset=["Position"]).sort_values("Position")
@@ -184,7 +184,7 @@ def review(weekend: Weekend, bundle_version: str, heading: str) -> None:
 def forecast(weekend: Weekend, bundle_version: str, heading: str) -> None:
     """The predicted race result, made after qualifying and shown until the race is run."""
     predicted = weekend_predictions(weekend, bundle_version).sort_values("Predicted")
-    st.subheader(heading)
+    st.header(heading)
     pick = predicted.iloc[0]
     st.markdown(f"The model picks **{pick['Driver']}** to win from P{pick['QualiPosition']:.0f}.")
     table = pd.DataFrame(
@@ -278,7 +278,7 @@ def record_table(record: pd.DataFrame, season: seasons.Season, table: pd.DataFra
 
 def season_record(season: seasons.Season, table: pd.DataFrame) -> None:
     record = predictions.season_record(table, season.year)
-    st.subheader(f"How did it do in {season.year}?")
+    st.header(f"How did it do in {season.year}?")
     if record.empty:
         st.info("No race of this season has a prediction yet.")
         return
@@ -296,9 +296,9 @@ def season_record(season: seasons.Season, table: pd.DataFrame) -> None:
         column_config={
             "Round": st.column_config.NumberColumn(width=60),
             "Grand Prix": st.column_config.TextColumn(width=150),
-            "Pick badge": st.column_config.ImageColumn(" ", width=44),
+            "Pick badge": st.column_config.ImageColumn("Pick team", width=44),
             "Picked": st.column_config.TextColumn(width=110),
-            "Winner badge": st.column_config.ImageColumn(" ", width=44),
+            "Winner badge": st.column_config.ImageColumn("Winner team", width=44),
             "Winner": st.column_config.TextColumn(width=110),
             "Result": st.column_config.ImageColumn("Result", width=RESULT_WIDTH + 8),
             "Podium": st.column_config.TextColumn(
@@ -330,7 +330,7 @@ def render() -> None:
 
     upcoming = next_race(bundle_version)
     if upcoming is None:
-        st.subheader("What's next?")
+        st.header("What's next?")
         st.info(
             "No race is waiting to be run. The next forecast appears within a few hours of the "
             "next qualifying session."

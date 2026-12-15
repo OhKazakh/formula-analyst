@@ -29,7 +29,7 @@ def lap_summary(race: races.Race, timed: dict[str, pd.Series]) -> pd.DataFrame:
 def corners_section(race: races.Race, traces: dict[str, pd.DataFrame]) -> None:
     if race.corners.empty or len(traces) != 2:
         return
-    st.subheader("Corner by corner")
+    st.header("Corner by corner")
     table = telemetry.corner_comparison(traces, race.corners)
     config = {"Difference": st.column_config.NumberColumn(format="%+.0f km/h")}
     for driver in traces:
@@ -50,7 +50,7 @@ def track_map_section(
 ) -> None:
     if race.track.empty:
         return
-    st.subheader("Where on the lap?")
+    st.header("Where on the lap?")
     options = [f"{driver} speed" for driver in traces]
     if "Gear" in telemetry.channels(traces):
         options += [f"{driver} gears" for driver in traces]
@@ -79,7 +79,7 @@ def track_map_section(
 
 
 def telemetry_tab(race: races.Race) -> None:
-    st.subheader("How do two drivers compare on their fastest lap?")
+    st.header("How do two drivers compare on their fastest lap?")
     liked = favourite()
     first_index = race.drivers.index(liked) if liked in race.drivers else 0
     second_index = 0 if first_index else min(1, len(race.drivers) - 1)
@@ -107,7 +107,7 @@ def telemetry_tab(race: races.Race) -> None:
         summary,
         hide_index=True,
         width="stretch",
-        column_config={"Tyre": st.column_config.ImageColumn(" ", width="small")},
+        column_config={"Tyre": st.column_config.ImageColumn("Tyre", width="small")},
     )
     if summary["Lap"].nunique() > 1:
         st.caption(

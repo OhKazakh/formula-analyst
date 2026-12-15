@@ -12,6 +12,8 @@ gatherUsageStats = false
 primaryColor = "#E10600"
 linkUnderline = true
 baseRadius = "0.6rem"
+# Section titles are h2 under the page's h1, drawn at the size the h3 had.
+headingFontSizes = ["2.75rem", "1.75rem", "1.75rem"]
 showSidebarBorder = true
 # Titillium Web is the open-source face formula1.com pairs with its own licensed Formula1 font.
 font = "Titillium Web, sans-serif"
@@ -32,6 +34,8 @@ url = "app/static/fonts/TitilliumWeb-Bold.woff2"
 weight = 700
 
 [theme.light]
+# Streamlit's green is 4.49:1 on the tinted metric delta badge; this clears 4.5:1.
+greenTextColor = "#0F6F2E"
 backgroundColor = "#FFFFFF"
 secondaryBackgroundColor = "#F7F4F1"
 textColor = "#15151E"

@@ -8,7 +8,7 @@ from views.data import show
 from views.state import race_key
 from views.text import listing, plural
 
-TYRE = st.column_config.ImageColumn(" ", width="small")
+TYRE = st.column_config.ImageColumn("Tyre", width="small")
 PER_LAP = st.column_config.NumberColumn(format="%.3f s/lap")
 SHOWN_PLANS = 6
 
@@ -20,7 +20,7 @@ def with_badges(table: pd.DataFrame, colors: dict[str, str]) -> pd.DataFrame:
 
 
 def tyre_strategy(race: races.Race) -> None:
-    st.subheader("What tyre strategy did everyone run?")
+    st.header("What tyre strategy did everyone run?")
     stints = analysis.stint_summary(race.laps)
     show(analysis.strategy_figure(stints, race.drivers, race.compound_colors))
     with st.expander("Stint table"):
@@ -35,7 +35,7 @@ def tyre_strategy(race: races.Race) -> None:
 
 
 def pit_stops_section(race: races.Race) -> None:
-    st.subheader("How long did the pit stops take?")
+    st.header("How long did the pit stops take?")
     stops = strategy.pit_stops(race.laps)
     if stops.empty:
         st.info("No pit stops were recorded in this session.")
@@ -75,7 +75,7 @@ def pit_stops_section(race: races.Race) -> None:
 
 
 def rejoin_section(race: races.Race) -> None:
-    st.subheader("Where would a stop have put them?")
+    st.header("Where would a stop have put them?")
     stops = strategy.pit_stops(race.laps)
     if strategy.pit_loss(stops) is None or race.total_laps < 3:
         st.info("This session has no pit stops to measure a pit loss from.")
@@ -118,7 +118,7 @@ def rejoin_section(race: races.Race) -> None:
 
 
 def wear_rates(race: races.Race, clean: pd.DataFrame) -> None:
-    st.subheader("How fast did the tyres degrade?")
+    st.header("How fast did the tyres degrade?")
     left, right = st.columns(2)
     min_laps = left.slider("Minimum laps per stint", 3, 20, 8, key=race_key(race, "min_laps"))
     fuel_effect = right.slider(
@@ -189,7 +189,7 @@ def race_curves(race: races.Race, bundle_version: str) -> pd.DataFrame:
 
 
 def tyre_model(race: races.Race, bundle_version: str) -> None:
-    st.subheader("What would a model trained on other races expect?")
+    st.header("What would a model trained on other races expect?")
     if race.year < degradation.FIRST_SEASON:
         st.info(
             "The tyre model covers 2019 onwards, when every race used tyres named soft, "
@@ -228,7 +228,7 @@ def describe(plan: strategy.Plan) -> str:
 
 
 def simulator_section(race: races.Race, bundle_version: str) -> None:
-    st.subheader("What would the fastest strategy have been?")
+    st.header("What would the fastest strategy have been?")
     if race.session != races.RACE:
         st.info("Sprints are run without a pit stop, so there's no strategy to compare.")
         return

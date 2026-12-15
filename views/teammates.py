@@ -65,7 +65,7 @@ def teammates_view(
     )
     names = season.results.drop_duplicates("Driver", keep="last").set_index("Driver")["Name"]
 
-    st.subheader("Who beat their teammate?")
+    st.header("Who beat their teammate?")
     races = season.results.loc[season.results["Round"] <= after, "Round"].nunique()
     st.markdown(headline(table, names, races))
     total = table["Points"] + table["TeammatePoints"]
@@ -99,7 +99,7 @@ def teammates_view(
         width="stretch",
         height=35 * (len(shown) + 1) + 3,
         column_config={
-            "Badge": st.column_config.ImageColumn(" ", width=40),
+            "Badge": st.column_config.ImageColumn("Badge", width=40),
             "Team": st.column_config.TextColumn(width=116),
             "Driver": st.column_config.TextColumn(width=144),
             "Qualifying": st.column_config.TextColumn(
