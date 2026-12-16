@@ -17,6 +17,9 @@ def describe(paths: list[Path], year: int | None = None) -> str:
         weekends.setdefault(f"{meta['year']} {meta['event']}", set()).add(
             meta.get("session", "Race")
         )
+    tests = sorted({path.parent.name for path in paths if path.parent.parent.name == "testing"})
+    if not weekends and tests:
+        return f"Add {tests[-1]} preseason testing data"
     if not weekends:
         return f"Update the {year or date.today().year} championship"
     parts = [
