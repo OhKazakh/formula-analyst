@@ -8,6 +8,8 @@ on:
     - cron: "15 */2 * * 5,6,0"
     - cron: "15 0-12/2 * * 1"
     - cron: "0 6 * * 3"
+    # Preseason testing runs midweek, between January and March.
+    - cron: "45 */2 * 1-3 2-4"
   workflow_dispatch:
 
 permissions:
@@ -37,6 +39,8 @@ jobs:
       # The midweek run downloads the latest weekend again: some of it is published or
       # corrected after the first download.
       - run: python -m src.sync --sessions ${{ github.event.schedule == '0 6 * * 3' && '--refresh' || '' }}
+        continue-on-error: true
+      - run: python -m src.testing
         continue-on-error: true
       - name: Commit new data
         run: |

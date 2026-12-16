@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from views import championship, predictions_page, race
+from views import championship, predictions_page, race, testing_page
 
 RACE = st.Page(race.render, title="Race", icon=":material/flag:", url_path="race", default=True)
 CHAMPIONSHIP = st.Page(
@@ -17,4 +17,10 @@ PREDICTIONS = st.Page(
     icon=":material/insights:",
     url_path="predictions",
 )
-ALL = [RACE, CHAMPIONSHIP, PREDICTIONS]
+TESTING = st.Page(
+    testing_page.render,
+    title="Testing",
+    icon=":material/speed:",
+    url_path="testing",
+)
+ALL = [RACE, CHAMPIONSHIP, PREDICTIONS, TESTING]
