@@ -22,7 +22,8 @@ def theoretical_best(laps: pd.DataFrame) -> pd.DataFrame:
             "Theoretical": best.sum(axis=1, min_count=3),
         }
     ).join(best)
-    table["Gain"] = table["Fastest"] - table["Theoretical"]
+    # Sector times are rounded on their own, so they can add up to a hair over the lap.
+    table["Gain"] = (table["Fastest"] - table["Theoretical"]).clip(lower=0)
     return table.dropna(subset=["Theoretical"]).sort_values("Theoretical").reset_index()
 
 

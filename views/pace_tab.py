@@ -119,10 +119,11 @@ def sectors_section(race: races.Race) -> None:
     best = sectors.theoretical_best(race.laps)
     if not best.empty:
         top = best.iloc[0]
+        gain = top["Gain"]
+        against = f"{gain:.3f} s quicker than" if gain >= 0.0005 else "the same as"
         st.markdown(
             f"**{top['Driver']}**'s best sectors add up to "
-            f"{analysis.format_seconds(top['Theoretical'])}, {top['Gain']:.3f} s quicker than "
-            "their fastest lap."
+            f"{analysis.format_seconds(top['Theoretical'])}, {against} their fastest lap."
         )
     left, right = st.columns([2, 3])
     left.markdown("**Fastest sectors**")

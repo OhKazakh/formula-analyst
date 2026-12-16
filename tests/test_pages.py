@@ -63,6 +63,7 @@ def test_empty_championship_cells_are_not_shown_as_none(year, round_number, view
     ("year", "race", "session", "tab", "column", "placeholder"),
     [
         (2018, "australian-grand-prix", None, "overview", "Move", "–"),
+        (2019, "australian-grand-prix", None, "overview", "Lap", "–"),
         (2018, "bahrain-grand-prix", None, "timing", "Tyre history", "–"),
         (2018, "australian-grand-prix", None, "timing", "HAM tyre", ""),
         (2018, "bahrain-grand-prix", "practice-3", "results", "Tyre", "–"),
@@ -70,7 +71,16 @@ def test_empty_championship_cells_are_not_shown_as_none(year, round_number, view
         (2018, "azerbaijan-grand-prix", None, "telemetry", "Tyre age", "–"),
         (2020, "austrian-grand-prix", None, "telemetry", "Difference", "–"),
     ],
-    ids=["team position", "tower tyre", "lap tyre", "practice tyre", "run tyre", "age", "corner"],
+    ids=[
+        "team position",
+        "message lap",
+        "tower tyre",
+        "lap tyre",
+        "practice tyre",
+        "run tyre",
+        "age",
+        "corner",
+    ],
 )
 def test_empty_race_cells_are_not_shown_as_none(year, race, session, tab, column, placeholder):
     app = open_session(year, race, session, tab)
@@ -108,6 +118,14 @@ def test_qualifying_captions_do_not_talk_about_a_race(tab):
     captions = " ".join(caption.value for caption in app.caption)
     assert "in the session" in captions
     assert "the race" not in captions
+
+
+def test_sectors_that_add_up_to_the_fastest_lap_are_not_called_quicker():
+    app = open_session(2025, "mexico-city-grand-prix", "practice-2", "sectors")
+
+    text = " ".join(markdown.value for markdown in app.markdown)
+    assert "the same as their fastest lap" in text
+    assert "0.000 s quicker" not in text
 
 
 def test_a_race_without_representative_laps_has_no_empty_charts_or_tables():
