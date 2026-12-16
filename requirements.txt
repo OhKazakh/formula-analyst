@@ -1,6 +1,7 @@
 fastf1==3.8.3
 numpy==2.4.6
 pandas==2.3.3
+pillow==12.3.0
 plotly==7.1.0
 pyarrow==25.0.1
 requests==2.34.2
