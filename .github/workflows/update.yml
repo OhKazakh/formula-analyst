@@ -49,7 +49,7 @@ jobs:
             echo "No new data."
             exit 0
           fi
-          message=$(git -C data diff --cached --name-only --diff-filter=A | sed 's|^|data/|' | python -m src.changes)
+          message=$(git -C data diff --cached --name-status --no-renames | python -m src.changes)
           git -C data config user.name "github-actions[bot]"
           git -C data config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git -C data commit -m "$message"

@@ -1,4 +1,4 @@
-"""Commit message for the data the weekly update saved, from the paths git reports as added."""
+"""Commit message for the data the weekly update saved, from `git diff --name-status`."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from datetime import date
 from pathlib import Path
 
 
-def describe(paths: list[Path], year: int | None = None) -> str:
+def describe(paths: list[Path], modified: list[Path] = (), year: int | None = None) -> str:
     weekends: dict[str, set[str]] = {}
     for path in paths:
         if path.name != "race.json" or not path.exists():
@@ -20,6 +20,9 @@ def describe(paths: list[Path], year: int | None = None) -> str:
     tests = sorted({path.parent.name for path in paths if path.parent.parent.name == "testing"})
     if not weekends and tests:
         return f"Add {tests[-1]} preseason testing data"
+    retested = sorted({p.parent.name for p in modified if p.parent.parent.name == "testing"})
+    if not weekends and retested:
+        return f"Update {retested[-1]} preseason testing data"
     if not weekends:
         return f"Update the {year or date.today().year} championship"
     parts = [
@@ -30,7 +33,11 @@ def describe(paths: list[Path], year: int | None = None) -> str:
 
 
 def main() -> int:
-    print(describe([Path(line.strip()) for line in sys.stdin if line.strip()]))
+    paths: dict[str, list[Path]] = {}
+    for line in sys.stdin:
+        status, path = line.rstrip("\n").split("\t")
+        paths.setdefault(status, []).append(Path("data", path))
+    print(describe(paths.get("A", []), paths.get("M", [])))
     return 0
 
 
