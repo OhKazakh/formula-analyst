@@ -77,6 +77,15 @@ def test_tower_marks_personal_and_overall_bests():
     assert standing.loc["AAA", "Stints"] == [("SOFT", 2), ("HARD", 1)]
 
 
+def test_a_lap_without_a_time_is_not_a_personal_best():
+    laps = race()
+    laps.loc[(laps["Driver"] == "BBB") & (laps["LapNumber"] == 3), "LapTimeSeconds"] = np.nan
+
+    standing = timing.tower(laps, 3).set_index("Driver")
+
+    assert not standing.loc["BBB", "LastPersonalBest"]
+
+
 def test_lap_times_flag_the_best_laps():
     times = timing.lap_times(race(), ["AAA", "BBB"])
 

@@ -96,7 +96,8 @@ def tower(laps: pd.DataFrame, lap: int) -> pd.DataFrame:
                 "Stints": histories.get(row.Driver, []),
                 "InPit": pd.notna(row.PitInTime),
                 "Out": row.Out,
-                "LastPersonalBest": bool(row.IsPersonalBest),
+                # The feed also flags some laps it has no time for.
+                "LastPersonalBest": bool(row.IsPersonalBest) and pd.notna(row.LapTimeSeconds),
                 "LastFastest": bool(row.IsPersonalBest) and row.LapTimeSeconds == fastest,
                 "BestFastest": best_lap == fastest,
             }
