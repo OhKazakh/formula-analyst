@@ -154,3 +154,9 @@ def test_computer_text_names_who_beat_their_cars_lap(gaps, expected):
     drivers = pd.Series(["AAA", "BBB", "CCC"])
 
     assert computer_text(drivers, pd.Series(gaps)).endswith(expected)
+
+
+def test_no_saved_levels_means_no_computer_lap(tmp_path):
+    levels = ideal_lap.saved_levels(tmp_path)
+
+    assert ideal_lap.track_level(levels, "Here GP", 2025, 5000.0, simulated=89.0) is None

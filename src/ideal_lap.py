@@ -271,6 +271,8 @@ def track_level(
     trust, or when the tuned lap lands far from those years' real ones, which means this
     session's data was misread. `simulated` is the session's typical simulated lap.
     """
+    if levels.empty:
+        return None
     fewest, most = TUNING_YEARS
     dry = ~levels["Wet"].astype(bool)
     other = levels[(levels["Year"] != year) & (levels["EventName"] == event) & dry]
