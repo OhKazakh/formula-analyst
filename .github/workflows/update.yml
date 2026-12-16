@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
   group: update-data
@@ -54,3 +55,11 @@ jobs:
           git -C data config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git -C data commit -m "$message"
           git -C data push
+      # GitHub turns off the schedule of a public repo after 60 days without a commit, which
+      # would be before preseason testing.
+      - name: Keep the schedule on
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/update.yml/enable"
