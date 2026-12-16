@@ -448,3 +448,7 @@ def test_gap_to_leader_is_measured_at_each_lap_end():
         ("BBB", 2.0): 0.0,
     }
     assert analysis.neutralised_laps(laps) == {"SC": [2], "VSC": []}
+
+
+def test_format_seconds_carries_into_the_next_minute():
+    assert analysis.format_seconds(119.9996) == "2:00.000"
