@@ -65,3 +65,20 @@ def test_teams_view_renders():
 
     assert not app.exception
     assert "Team" in app.dataframe[0].value.columns
+
+
+def test_a_season_with_only_a_sprint_so_far_is_not_offered_for_comparison(monkeypatch):
+    last = seasons.load_season(2025)
+    sprint = last.results[(last.results["Round"] == 6) & (last.results["Session"] == "Sprint")]
+    saved = {2025: last, 2026: seasons.Season(2026, last.schedule, sprint)}
+    monkeypatch.setattr(data, "bundled_seasons", lambda version: list(saved))
+    monkeypatch.setattr(data, "season", lambda year, version: saved[year])
+
+    app = AppTest.from_function(page, default_timeout=60)
+    app.session_state["shared:season"] = 2025
+    app.session_state["shared:championship_view"] = "Compare"
+    app.run()
+
+    assert not app.exception
+    driver = app.selectbox(key="compare-driver-2025-").value
+    assert f"{driver} has no other season to compare with." in [i.value for i in app.info]

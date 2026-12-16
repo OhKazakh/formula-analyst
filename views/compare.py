@@ -33,7 +33,9 @@ def compare_view(season: seasons.Season, after: int, bundle_version: str) -> Non
     others = [
         year
         for year in sorted(data.bundled_seasons(bundle_version), reverse=True)
-        if year != season.year and (data.season(year, bundle_version).results["Name"] == name).any()
+        if year != season.year
+        and data.season(year, bundle_version).completed_rounds
+        and (data.season(year, bundle_version).results["Name"] == name).any()
     ]
     if not others:
         st.info(f"{name} has no other season to compare with.")

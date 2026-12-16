@@ -38,7 +38,9 @@ class Season:
 
     @property
     def completed_rounds(self) -> list[int]:
-        return sorted(int(r) for r in self.results["Round"].unique())
+        # A sprint alone would count its round as done and drop Sunday's points from the maths.
+        races = self.results[self.results["Session"] == "Race"]
+        return sorted(int(r) for r in races["Round"].unique())
 
     def event_name(self, round_number: int) -> str:
         names = self.schedule.set_index("Round")["EventName"]

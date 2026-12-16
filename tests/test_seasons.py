@@ -123,3 +123,11 @@ def test_save_and_load_season_with_styles_from_races(tmp_path):
     assert loaded.completed_rounds == [1]
     assert loaded.event_name(2) == "B"
     assert loaded.driver_styles["AAA"]["color"] == "#222222"
+
+
+def test_a_round_is_not_complete_until_its_grand_prix_has_been_run():
+    results = pd.DataFrame(
+        {"Round": [1, 1, 2], "Session": ["Sprint", "Race", "Sprint"], "Points": [8.0, 25.0, 8.0]}
+    )
+
+    assert seasons.Season(2027, pd.DataFrame(), results).completed_rounds == [1]
