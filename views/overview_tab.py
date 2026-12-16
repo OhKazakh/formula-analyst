@@ -256,6 +256,7 @@ def race_control_section(race: races.Race) -> None:
             decided = decided.drop(columns="Lap")
         st.dataframe(
             decided,
+            placeholder="–",
             hide_index=True,
             width="stretch",
             column_config={
@@ -281,6 +282,7 @@ def race_control_section(race: races.Race) -> None:
         shown = shown.drop(columns="Lap")
     st.dataframe(
         shown,
+        placeholder="–",
         hide_index=True,
         width="stretch",
         height=min(420, 35 * (len(shown) + 1) + 3),
