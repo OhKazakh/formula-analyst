@@ -123,7 +123,8 @@ def fastest_lap(laps: pd.DataFrame, driver: str) -> pd.Series | None:
 def format_seconds(value: float) -> str:
     if pd.isna(value):
         return ""
-    minutes, seconds = divmod(value, 60)
+    # Rounded first, or 119.9996 prints as 1:60.000.
+    minutes, seconds = divmod(round(value, 3), 60)
     return f"{int(minutes)}:{seconds:06.3f}"
 
 
