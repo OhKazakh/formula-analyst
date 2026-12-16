@@ -395,7 +395,9 @@ def show_outlook(race: TitleRace, colors: dict[str, str], marked: pd.Series) -> 
     table = outlook_table(race, colors)
     st.dataframe(
         # A styled table shows six decimals unless told otherwise; half points stay visible.
-        theme.favourite_rows(table, marked).format({"Points": "{:g}"}),
+        theme.favourite_rows(table, marked, None if race.teams else "Driver").format(
+            {"Points": "{:g}"}
+        ),
         hide_index=True,
         width="stretch",
         height=35 * (len(table) + 1) + 3,

@@ -55,3 +55,13 @@ def test_compares_a_driver_across_two_seasons():
     columns = list(app.dataframe[0].value.columns)
     assert columns[:4] == ["Round", "2025 race", "2025 points", "2025 total"]
     assert columns[4:] == ["2024 race", "2024 points", "2024 total"]
+
+
+def test_teams_view_renders():
+    app = AppTest.from_function(page, default_timeout=60)
+    app.session_state["shared:season"] = 2025
+    app.session_state["shared:championship_view"] = "Teams"
+    app.run()
+
+    assert not app.exception
+    assert "Team" in app.dataframe[0].value.columns
