@@ -153,7 +153,11 @@ def sidebar(bundle_version: str) -> tuple[int, str, str]:
 
     def choose_year() -> int:
         wanted = remembered_season() or requested_int("season")
-        return years.index(wanted) if wanted in years else 0
+        if wanted in years:
+            return years.index(wanted)
+        # A new season's practice is saved before its first race.
+        raced = set(bundled.loc[bundled["Session"] == races.RACE, "Year"])
+        return next((index for index, year in enumerate(years) if year in raced), 0)
 
     year = st.sidebar.selectbox(
         "Season", years, index=initial("race_season", choose_year), key="race_season"
