@@ -29,6 +29,12 @@ GLOBAL_STYLE = """<style>
 /* Streamlit's own halo is a 50% red glow, about 2.5:1 on the page; a solid ring clears 3:1. */
 :is(a, button, [role="button"]):focus-visible { outline: 2px solid #E10600; outline-offset: 2px; }
 [data-testid="stTab"][data-focus-visible] { outline: 2px solid #E10600; outline-offset: 2px; }
+/* On touch screens Plotly's drag layer swallows swipes, so the page can't be scrolled from a
+   chart, and the table toolbar is always shown, on top of whatever is above the table. */
+@media (hover: none) {
+  .js-plotly-plot .draglayer * { pointer-events: none !important; }
+  [data-testid="stElementContainer"]:has(> * > [data-testid="stDataFrame"]) { margin-top: 28px; }
+}
 </style>"""
 
 # formula1.com's sector purple and positive green, used for the fastest and personal-best laps.
