@@ -456,12 +456,13 @@ def drivers_view(season: seasons.Season, after: int, colors: dict[str, str]) -> 
     )
 
     st.header("Points per round")
-    st.plotly_chart(
-        championship.points_heatmap(
-            season.results, season.schedule, table["Driver"].tolist(), after
-        ),
-        config={"displayModeBar": False},
-    )
+    with st.container(key="heatmap-drivers"):
+        st.plotly_chart(
+            championship.points_heatmap(
+                season.results, season.schedule, table["Driver"].tolist(), after
+            ),
+            config={"displayModeBar": False},
+        )
     st.caption("Race and sprint points combined. Hover a cell for the finishing positions.")
 
 
@@ -513,10 +514,11 @@ def teams_view(season: seasons.Season, after: int, colors: dict[str, str]) -> No
     )
 
     st.header("Points per round")
-    st.plotly_chart(
-        championship.points_heatmap(season.results, season.schedule, teams, after, by="Team"),
-        config={"displayModeBar": False},
-    )
+    with st.container(key="heatmap-teams"):
+        st.plotly_chart(
+            championship.points_heatmap(season.results, season.schedule, teams, after, by="Team"),
+            config={"displayModeBar": False},
+        )
     st.caption(
         "Points scored by both cars, race and sprint combined, so penalties applied to the "
         "standings don't show here. Hover a cell for the finishing positions."

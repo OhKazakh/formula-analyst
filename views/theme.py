@@ -29,6 +29,11 @@ GLOBAL_STYLE = """<style>
 /* Streamlit's own halo is a 50% red glow, about 2.5:1 on the page; a solid ring clears 3:1. */
 :is(a, button, [role="button"]):focus-visible { outline: 2px solid #E10600; outline-offset: 2px; }
 [data-testid="stTab"][data-focus-visible] { outline: 2px solid #E10600; outline-offset: 2px; }
+/* A season of columns doesn't fit a phone, so the points-per-round grid scrolls sideways. */
+@media (max-width: 640px) {
+  [class*="st-key-heatmap-"] { overflow-x: auto; }
+  [class*="st-key-heatmap-"] > * { min-width: 800px; }
+}
 /* On touch screens Plotly's drag layer swallows swipes, so the page can't be scrolled from a
    chart, and the table toolbar is always shown, on top of whatever is above the table. */
 @media (hover: none) {
