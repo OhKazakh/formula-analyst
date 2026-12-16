@@ -38,7 +38,7 @@ def corners_section(race: races.Race, traces: dict[str, pd.DataFrame]) -> None:
         table[f"{driver} brakes"] = braking.map(
             lambda metres: "–" if pd.isna(metres) else f"{metres:.0f} m"
         )
-    st.dataframe(table, hide_index=True, width="stretch", column_config=config)
+    st.dataframe(table, placeholder="–", hide_index=True, width="stretch", column_config=config)
     st.caption(
         "Minimum speed through each corner, and where braking started in metres before the "
         "corner marker. A dash means the driver didn't brake for it."
@@ -80,6 +80,9 @@ def track_map_section(
 
 def telemetry_tab(race: races.Race) -> None:
     st.header("How do two drivers compare on their fastest lap?")
+    if not race.drivers:
+        st.info("No drivers are classified in this session.")
+        return
     liked = favourite()
     first_index = race.drivers.index(liked) if liked in race.drivers else 0
     second_index = 0 if first_index else min(1, len(race.drivers) - 1)
@@ -105,13 +108,15 @@ def telemetry_tab(race: races.Race) -> None:
     summary = lap_summary(race, timed)
     st.dataframe(
         summary,
+        placeholder="–",
         hide_index=True,
         width="stretch",
         column_config={"Tyre": st.column_config.ImageColumn("Tyre", width="small")},
     )
     if summary["Lap"].nunique() > 1:
         st.caption(
-            "These laps were set at different points in the race, so fuel load and tyre age differ."
+            "These laps were set at different points in the session, so fuel load and tyre age "
+            "differ."
         )
 
     traces = {driver: race.trace(driver).reset_index(drop=True) for driver in timed}

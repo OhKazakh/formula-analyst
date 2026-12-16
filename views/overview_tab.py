@@ -47,8 +47,11 @@ def running_order(race: races.Race, summary: analysis.RaceSummary) -> list[str]:
 
 def winning_margin(gaps: pd.DataFrame, order: list[str]) -> str:
     final = gaps[gaps["LapNumber"] == gaps["LapNumber"].max()].set_index("Driver")["Gap"]
-    if len(order) < 2 or order[1] not in final.index:
+    if len(order) < 2 or not {order[0], order[1]} <= set(final.index):
         return ""
+    # After a penalty the winner isn't the first car over the line, and the gap isn't a margin.
+    if final.idxmin() != order[0]:
+        return f"**{final.idxmin()}** took the flag first, but **{order[0]}** won after penalties."
     return f"**{order[0]}** won by {final[order[1]]:.1f} s from {order[1]}."
 
 
@@ -157,6 +160,7 @@ def championship_section(race: races.Race, season: seasons.Season | None) -> Non
     if not teams.empty:
         right.dataframe(
             standings_frame(teams, "Team", "Team", colors, race.year, previous),
+            placeholder="–",
             hide_index=True,
             width="stretch",
             height=STANDINGS_HEIGHT,
@@ -247,8 +251,11 @@ def race_control_section(race: races.Race) -> None:
     st.markdown(decisions_text(counts))
     penalties = conditions.penalties(race.messages)
     if not penalties.empty:
+        decided = penalties_table(race, penalties)
+        if decided["Lap"].isna().all():
+            decided = decided.drop(columns="Lap")
         st.dataframe(
-            penalties_table(race, penalties),
+            decided,
             hide_index=True,
             width="stretch",
             column_config={
@@ -270,6 +277,8 @@ def race_control_section(race: races.Race) -> None:
         key=race_key(race, "message_types"),
     )
     shown = table[table["Type"].isin(chosen or present)]
+    if shown["Lap"].isna().all():
+        shown = shown.drop(columns="Lap")
     st.dataframe(
         shown,
         hide_index=True,

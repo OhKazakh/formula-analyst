@@ -398,6 +398,7 @@ def show_outlook(race: TitleRace, colors: dict[str, str], marked: pd.Series) -> 
         theme.favourite_rows(table, marked, None if race.teams else "Driver").format(
             {"Points": "{:g}"}
         ),
+        placeholder="–",
         hide_index=True,
         width="stretch",
         height=35 * (len(table) + 1) + 3,

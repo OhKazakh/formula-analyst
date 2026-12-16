@@ -155,6 +155,7 @@ def tower_section(race: races.Race, season: seasons.Season | None) -> None:
     table = tower_table(race, standing, results)
     st.dataframe(
         tower_style(table, standing, chosen),
+        placeholder="–",
         hide_index=True,
         width="stretch",
         height=35 * (len(table) + 1) + 3,
@@ -238,6 +239,7 @@ def lap_by_lap(race: races.Race) -> None:
     table, styles = lap_table(race, drivers)
     st.dataframe(
         table.style.apply(lambda _: styles, axis=None),
+        placeholder="",
         hide_index=True,
         width="content",
         height=560,
@@ -257,7 +259,7 @@ def lap_by_lap(race: races.Race) -> None:
 
 
 def timing_tab(race: races.Race, season: seasons.Season | None) -> None:
-    if "Time" not in race.laps.columns:
+    if "Time" not in race.laps.columns or race.laps["Time"].isna().all():
         st.info("Lap timing isn't available for this session.")
         return
     tower_section(race, season)
