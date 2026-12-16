@@ -9,7 +9,8 @@ SECONDS = st.column_config.NumberColumn(format="%.3f")
 
 
 def driver_pace(race: races.Race, clean: pd.DataFrame) -> None:
-    st.header("How did each driver's pace change over the race?")
+    period = "race" if race.session in races.RACES else "session"
+    st.header(f"How did each driver's pace change over the {period}?")
     drivers = st.multiselect(
         "Drivers",
         race.drivers,
@@ -96,11 +97,13 @@ def lap_distribution(race: races.Race) -> None:
     if not drivers:
         st.info("Pick at least one driver.")
         return
-    show(
-        analysis.lap_distribution_figure(
-            race.laps, drivers, race.driver_styles, race.compound_colors
-        )
+    figure = analysis.lap_distribution_figure(
+        race.laps, drivers, race.driver_styles, race.compound_colors
     )
+    if not figure.data:
+        st.info("None of these drivers have enough representative laps to compare.")
+        return
+    show(figure)
     st.caption(
         "Each dot is one lap, coloured by tyre compound; the shape shows how lap times spread."
     )
@@ -108,11 +111,12 @@ def lap_distribution(race: races.Race) -> None:
 
 def sectors_section(race: races.Race) -> None:
     st.header("Who was quickest in each sector?")
-    if not sectors.has_sectors(race.laps):
+    has_sectors = sectors.has_sectors(race.laps)
+    leaders = sectors.sector_leaders(race.laps) if has_sectors else pd.DataFrame()
+    if leaders.empty:
         st.info("Sector times aren't available for this session.")
         return
     best = sectors.theoretical_best(race.laps)
-    leaders = sectors.sector_leaders(race.laps)
     if not best.empty:
         top = best.iloc[0]
         st.markdown(
@@ -167,7 +171,7 @@ def speed_profile_section(race: races.Race) -> None:
     )
     show(sectors.speed_profile_figure(profile, race.driver_styles))
     st.caption(
-        "Top speed is each driver's best speed-trap reading in the race. Corner speed averages "
+        "Top speed is each driver's best speed-trap reading in the session. Corner speed averages "
         "their minimum speed through every corner on their fastest lap. Cars further right "
         "trade cornering grip for straight-line speed."
     )

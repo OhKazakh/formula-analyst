@@ -104,6 +104,7 @@ def teammates_view(
             marked,
             column=None,
         ),
+        placeholder="–",
         hide_index=True,
         width="stretch",
         height=35 * (len(shown) + 1) + 3,

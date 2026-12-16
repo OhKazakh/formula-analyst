@@ -52,6 +52,7 @@ def long_runs_tab(race: races.Race) -> None:
     )
     st.dataframe(
         theme.favourite_rows(table, table["Driver"].eq(favourite())),
+        placeholder="–",
         hide_index=True,
         width="stretch",
         column_config={

@@ -226,6 +226,7 @@ def practice_tab(race: races.Race) -> None:
     )
     st.dataframe(
         theme.favourite_rows(table, table["Driver"].eq(favourite())),
+        placeholder="–",
         hide_index=True,
         width="stretch",
         height=35 * (len(table) + 1) + 3,

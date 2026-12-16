@@ -61,8 +61,9 @@ def compare_view(season: seasons.Season, after: int, bundle_version: str) -> Non
     st.dataframe(
         table.style.format(
             {column: "{:g}" for column in table if column.endswith(("points", "total"))},
-            na_rep="–",
         ),
+        # A Styler's na_rep doesn't reach Streamlit's grid, which prints "None" on its own.
+        placeholder="–",
         hide_index=True,
         width="stretch",
         height=35 * (len(table) + 1) + 3,
