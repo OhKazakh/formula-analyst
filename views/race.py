@@ -5,7 +5,7 @@ import streamlit as st
 
 from src import analysis, races, seasons, sessions
 from src.charts import FALLBACK_COLOR
-from views import data, logos, theme
+from views import data, logos, summary_image, theme
 from views.conditions_tab import conditions_tab
 from views.links import requested, requested_int
 from views.loading import loading
@@ -281,6 +281,20 @@ def header(race: races.Race, facts: list[str], season: seasons.Season | None) ->
     )
 
 
+def summary_button(
+    race: races.Race, summary: analysis.RaceSummary, season: seasons.Season | None
+) -> None:
+    name = races.slugify(f"{race.year} {race.event} {race.session}")
+    st.download_button(
+        "Download summary image",
+        data=lambda: summary_image.render(race, summary, season, podium(race, season)),
+        file_name=f"{name}.png",
+        mime="image/png",
+        icon=":material/download:",
+        on_click="ignore",
+    )
+
+
 def requested_tab(labels: list[str]) -> str | None:
     return {label.lower(): label for label in labels}.get(requested("tab"))
 
@@ -318,6 +332,8 @@ def render() -> None:
     else:
         facts = qualifying_facts(race) if kind == "qualifying" else practice_facts(race)
     header(race, facts, season)
+    if kind == "race":
+        summary_button(race, summary, season)
 
     clean = analysis.representative_laps(race.laps)
     labels = TABS[kind]
