@@ -87,7 +87,11 @@ def feature_table(root: Path = races.DATA_DIR) -> pd.DataFrame:
             continue
         order = int(year) * 100 + int(round_number)
         table = qualifying_features(qualifying["Path"].iloc[0])
-        practice = weekend.loc[weekend["Session"].isin(races.PRACTICE), "Path"].tolist()
+        # A cancelled race's practice can carry the same round number.
+        same_event = weekend["EventName"] == qualifying["EventName"].iloc[0]
+        practice = weekend.loc[
+            same_event & weekend["Session"].isin(races.PRACTICE), "Path"
+        ].tolist()
         table["LongRun"] = table["Driver"].map(long_run_pace(practice))
         table["Form"] = table["Driver"].map(recent_form(results, "Driver", order))
         # Timing data and the results name teams differently, so go through each driver.

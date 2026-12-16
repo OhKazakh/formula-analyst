@@ -88,7 +88,12 @@ def next_race(bundle_version: str) -> tuple[Weekend, str] | None:
         return None
     year, round_number = found
     saved = data.bundled_sessions(bundle_version)
-    events = saved.loc[(saved["Year"] == year) & (saved["Round"] == round_number), "EventName"]
+    events = saved.loc[
+        (saved["Year"] == year)
+        & (saved["Round"] == round_number)
+        & (saved["Session"] == "Qualifying"),
+        "EventName",
+    ]
     if events.empty:
         return None
     season = (
@@ -345,7 +350,11 @@ def render() -> None:
 
     def choose_year() -> int:
         wanted = remembered_season() or requested_int("season")
-        return years.index(wanted) if wanted in years else 0
+        if wanted in years:
+            return years.index(wanted)
+        # A new season's first forecast is up before there's anything to review.
+        raced = set(table.dropna(subset=["Position"])["Year"])
+        return next((index for index, year in enumerate(years) if year in raced), 0)
 
     year = st.sidebar.selectbox(
         "Season", years, index=initial("predictions_season", choose_year), key="predictions_season"

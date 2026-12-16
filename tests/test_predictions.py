@@ -1,8 +1,10 @@
 import numpy as np
 import pandas as pd
 import pytest
+from streamlit.testing.v1 import AppTest
 
-from src import predictions, race_model
+from src import predictions, race_model, seasons
+from views import data, predictions_page
 
 
 def test_recent_form_uses_each_drivers_own_last_races():
@@ -104,3 +106,73 @@ def test_season_record_compares_the_pick_with_the_winner():
     assert record.loc[1, "Podium"] == 3
     assert record.loc[1, "ModelError"] == pytest.approx(2 / 3)
     assert record.loc[2, "GridError"] == pytest.approx(1.0)
+
+
+# A cancelled race ran practice, then the next Grand Prix took over its round number.
+def shared_round() -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "Year": 2027,
+            "Round": 4,
+            "EventName": ["Cancelled Grand Prix", "Miami Grand Prix", "Miami Grand Prix"],
+            "Session": ["Practice 1", "Practice 1", "Qualifying"],
+            "Path": ["cancelled-fp1", "miami-fp1", "miami-quali"],
+        }
+    )
+
+
+def test_long_runs_come_from_the_grand_prix_that_qualified(monkeypatch):
+    read = []
+    results = pd.DataFrame(columns=[*seasons.RESULT_COLUMNS, "Year", "Order"])
+    monkeypatch.setattr(predictions.races, "saved_sessions", lambda root: shared_round())
+    monkeypatch.setattr(predictions, "all_race_results", lambda root: results)
+    monkeypatch.setattr(
+        predictions,
+        "qualifying_features",
+        lambda path: pd.DataFrame(
+            {"Driver": ["NOR"], "Team": "McLaren", "QualiPosition": 1.0, "QualiGap": 0.0}
+        ),
+    )
+
+    def long_runs(paths):
+        read.extend(paths)
+        return pd.Series(dtype=float)
+
+    monkeypatch.setattr(predictions, "long_run_pace", long_runs)
+
+    predictions.feature_table()
+
+    assert read == ["miami-fp1"]
+
+
+def test_the_forecast_is_named_after_the_grand_prix_that_qualified(monkeypatch):
+    waiting = pd.DataFrame({"Year": [2027], "Round": [4], "Position": [np.nan]})
+    monkeypatch.setattr(data, "race_predictions", lambda version: waiting)
+    monkeypatch.setattr(data, "bundled_sessions", lambda version: shared_round())
+    monkeypatch.setattr(data, "bundled_seasons", lambda version: [])
+
+    assert predictions_page.next_race("")[1] == "Miami Grand Prix"
+
+
+def test_the_review_opens_on_the_last_season_raced(monkeypatch):
+    table = pd.DataFrame(
+        {"Year": [2026, 2027], "Round": [23, 1], "Position": [1.0, np.nan], "Driver": "NOR"}
+    )
+    last = seasons.load_season(2025)
+    monkeypatch.setattr(data, "race_predictions", lambda version: table)
+    monkeypatch.setattr(data, "bundled_seasons", lambda version: [2026, 2027])
+    monkeypatch.setattr(data, "season", lambda year, version: last)
+    for name in ["overall", "forecast", "season_record", "review"]:
+        monkeypatch.setattr(predictions_page, name, lambda *args: None)
+    monkeypatch.setattr(predictions_page, "next_race", lambda version: None)
+    monkeypatch.setattr(predictions, "season_record", lambda t, y: pd.DataFrame(columns=["Round"]))
+
+    def page():
+        from views import predictions_page
+
+        predictions_page.render()
+
+    app = AppTest.from_function(page, default_timeout=60).run()
+
+    assert not app.exception
+    assert app.sidebar.selectbox(key="predictions_season").value == 2026
