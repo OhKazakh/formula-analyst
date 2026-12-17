@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from src import championship, countdown, seasons
-from views import data, logos, theme
+from views import data, logos, recap, theme
 from views.compare import compare_view
 from views.links import requested, requested_int
 from views.state import (
@@ -592,6 +592,7 @@ def render() -> None:
     drivers = championship.standings(season.results, after)["Driver"].tolist()
     liked = pick_favourite(drivers)
     colors = championship.team_colors(season.results, season.driver_styles)
+    recap.download_button(season, after, colors)
 
     view = initial(
         "championship_view", lambda: remembered_tab("championship_view", VIEWS) or requested_view()

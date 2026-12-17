@@ -115,11 +115,18 @@ def render(
     if detail:
         _text(draw, (x, 742), detail, 32, column, fill=MUTED)
 
+    footer(draw)
+    return png(image)
+
+
+def footer(draw) -> None:
     _text(draw, (MARGIN, 852), "Formula Analyst", 26, 400, "SemiBold", MUTED)
     credit = "Unofficial fan project  ·  Data: OpenF1 and Jolpica F1"
     font = _font(26, "Regular")
     draw.text((SIZE[0] - MARGIN, 852), credit, font=font, fill=MUTED, anchor="rs")
 
+
+def png(image: Image.Image) -> bytes:
     out = io.BytesIO()
     image.save(out, "PNG", optimize=True)
     return out.getvalue()
