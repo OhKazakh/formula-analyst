@@ -1,0 +1,96 @@
+import pandas as pd
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from src import circuits, seasons
+
+
+@pytest.fixture(scope="module")
+def winners():
+    return circuits.held(seasons.load_season(year) for year in seasons.saved_seasons())
+
+
+def test_every_saved_location_has_a_circuit_name():
+    for year in seasons.saved_seasons():
+        unknown = set(seasons.load_season(year).schedule["Location"]) - set(circuits.CIRCUITS)
+        assert not unknown, year
+
+
+@pytest.mark.parametrize(
+    ("circuit", "events"),
+    [
+        ("Red Bull Ring", {"Austrian Grand Prix", "Styrian Grand Prix"}),
+        ("Silverstone", {"British Grand Prix", "70th Anniversary Grand Prix"}),
+        ("Interlagos", {"Brazilian Grand Prix", "São Paulo Grand Prix"}),
+        ("Autódromo Hermanos Rodríguez", {"Mexican Grand Prix", "Mexico City Grand Prix"}),
+        ("Sepang", {"Bahrain Grand Prix"}),
+    ],
+    ids=["double-header", "anniversary race", "renamed", "renamed again", "a borrowed name"],
+)
+def test_races_are_matched_by_where_they_were_run(winners, circuit, events):
+    assert set(winners.loc[winners["Circuit"] == circuit, "EventName"]) == events
+
+
+def test_a_double_header_is_two_races(winners):
+    here = winners[(winners["Circuit"] == "Red Bull Ring") & (winners["Year"] == 2020)]
+
+    assert here["Name"].tolist() == ["Valtteri Bottas", "Lewis Hamilton"]
+
+
+def test_the_spanish_name_moving_to_madrid_does_not_move_barcelona(winners):
+    spanish = winners[winners["EventName"] == "Spanish Grand Prix"]
+
+    assert spanish.loc[spanish["Year"] == 2026, "Circuit"].tolist() == ["Madring"]
+    assert set(spanish.loc[spanish["Year"] < 2026, "Circuit"]) == {"Circuit de Barcelona-Catalunya"}
+
+
+def test_a_race_without_saved_laps_keeps_its_winner(winners):
+    table = circuits.history(winners, "Monza").set_index("Year")
+
+    assert table.at[2018, "Name"] == "Lewis Hamilton"
+    assert pd.isna(table.at[2018, "Stops"])
+    assert table.at[2024, "Stops"] >= 1
+    assert 75 < table.at[2024, "FastestLap"] < 95
+
+
+def test_usual_stops_leaves_out_wet_and_red_flagged_races():
+    history = pd.DataFrame(
+        {
+            "Stops": [1.0, 2.0, 5.0, 4.0, float("nan")],
+            "Wet": [False, False, True, False, None],
+            "RedFlag": [False, False, False, True, None],
+        }
+    )
+
+    assert circuits.usual_stops(history) == 1.5
+
+
+def test_usual_stops_uses_what_there_is():
+    history = pd.DataFrame({"Stops": [3.0], "Wet": [True], "RedFlag": [False]})
+
+    assert circuits.usual_stops(history) == 3
+    assert circuits.usual_stops(history.iloc[:0]) is None
+
+
+def page():
+    from views import circuits_page
+
+    circuits_page.render()
+
+
+@pytest.mark.parametrize(
+    ("slug", "title"),
+    [("monza", "Monza"), ("red-bull-ring", "Red Bull Ring"), ("sepang", "Sepang")],
+)
+def test_the_page_opens_from_a_link(slug, title):
+    app = AppTest.from_function(page, default_timeout=120)
+    app.query_params["circuit"] = slug
+    app.run()
+
+    assert not app.exception
+    assert app.selectbox[0].value == title
+    assert {metric.label for metric in app.metric} == {
+        "Pole-to-win rate",
+        "Races with a safety car",
+        "Usual pit stops",
+    }

@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from views import championship, head_to_head, predictions_page, race, testing_page
+from views import championship, circuits_page, head_to_head, predictions_page, race, testing_page
 
 RACE = st.Page(race.render, title="Race", icon=":material/flag:", url_path="race", default=True)
 CHAMPIONSHIP = st.Page(
@@ -17,6 +17,12 @@ HEAD_TO_HEAD = st.Page(
     icon=":material/compare_arrows:",
     url_path="head-to-head",
 )
+CIRCUITS = st.Page(
+    circuits_page.render,
+    title="Circuits",
+    icon=":material/route:",
+    url_path="circuits",
+)
 PREDICTIONS = st.Page(
     predictions_page.render,
     title="Predictions",
@@ -29,4 +35,4 @@ TESTING = st.Page(
     icon=":material/speed:",
     url_path="testing",
 )
-ALL = [RACE, CHAMPIONSHIP, HEAD_TO_HEAD, PREDICTIONS, TESTING]
+ALL = [RACE, CHAMPIONSHIP, HEAD_TO_HEAD, CIRCUITS, PREDICTIONS, TESTING]
