@@ -7,6 +7,7 @@ from views import data, tyres
 from views.data import show
 from views.state import race_key
 from views.text import listing, plural
+from views.what_if import what_if_section
 
 TYRE = st.column_config.ImageColumn("Tyre", width="small")
 PER_LAP = st.column_config.NumberColumn(format="%.3f s/lap")
@@ -303,6 +304,8 @@ def strategy_tab(race: races.Race, clean: pd.DataFrame, bundle_version: str) -> 
     pit_stops_section(race)
     st.divider()
     rejoin_section(race)
+    st.divider()
+    what_if_section(race, bundle_version)
     st.divider()
     wear_rates(race, clean)
     st.divider()
