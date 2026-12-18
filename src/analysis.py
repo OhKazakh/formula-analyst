@@ -563,8 +563,7 @@ def lap_distribution_figure(
     styles: Styles,
     compound_colors: dict[str, str],
 ) -> go.Figure:
-    quick = quick_laps(laps)
-    groups = [(driver, quick[quick["Driver"] == driver]) for driver in drivers]
+    groups = [(driver, laps[laps["Driver"] == driver]) for driver in drivers]
     groups = [(driver, rows) for driver, rows in groups if rows["LapTimeSeconds"].nunique() > 1]
     figure = go.Figure()
     rng = np.random.default_rng(0)

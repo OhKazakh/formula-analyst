@@ -372,6 +372,16 @@ def test_lap_distribution_groups_points_by_compound():
     assert list(figure.layout.xaxis.ticktext) == ["AAA", "BBB"]
 
 
+def test_lap_distribution_draws_the_laps_it_is_given():
+    laps = racing_laps({"AAA": [90.0, 90.5, 91.0]}, {"AAA": "A"})
+    laps["Compound"] = "SOFT"
+    laps["IsAccurate"] = False
+
+    figure = analysis.lap_distribution_figure(laps, ["AAA"], TEAMMATES, {"SOFT": "#da291c"})
+
+    assert [trace.name for trace in figure.data if trace.type == "violin"] == ["AAA"]
+
+
 def test_dominance_map_lists_each_driver_once_in_the_legend():
     distance = np.linspace(0.0, 1000.0, 101)
     early = pd.DataFrame({"Distance": distance, "Speed": np.where(distance < 500, 300.0, 100.0)})
