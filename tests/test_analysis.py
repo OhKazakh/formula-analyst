@@ -95,6 +95,12 @@ def test_degradation_skips_short_stints(laps):
     assert set(zip(deg["Driver"], deg["Stint"], strict=True)) == {("AAA", 2), ("BBB", 1)}
 
 
+def test_degradation_skips_stints_with_constant_tyre_age(laps):
+    flat = laps.assign(TyreLife=3.0)
+
+    assert analysis.degradation(flat, min_laps=5).empty
+
+
 def test_degradation_empty_when_nothing_qualifies(laps):
     deg = analysis.degradation(laps, min_laps=100)
 

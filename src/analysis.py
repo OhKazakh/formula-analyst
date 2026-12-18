@@ -94,7 +94,8 @@ def degradation(
     timed = laps.dropna(subset=["Stint", "TyreLife", time_column])
     rows = []
     for (driver, stint), stint_laps in timed.groupby(["Driver", "Stint"]):
-        if len(stint_laps) < min_laps:
+        # A flat tyre age has no slope; polyfit would return noise.
+        if len(stint_laps) < min_laps or stint_laps["TyreLife"].nunique() < 2:
             continue
         fit = linear_fit(stint_laps["TyreLife"], stint_laps[time_column])
         rows.append(
