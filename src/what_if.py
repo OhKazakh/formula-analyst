@@ -23,7 +23,10 @@ MIN_CARS_ON_LAP = 3  # fewer clean laps than this and the lap effect is one driv
 SLOW = 1.05  # laps this far over the field's median were held up or botched
 MIN_STINT = 3
 MIN_NEUTRAL_STOPS = 3  # fewer stops than this can't price a stop under a safety car
-AGE_MARGIN = 3  # laps past the oldest tyre anyone ran before the estimate is flagged
+STINT_ERROR = 0.33  # s a lap, the model's measured error on a stint's average lap time
+MAX_TYRE_GAP = 3.0  # s a lap; a bigger average gap on the laps that switched tyre is a bad fit
+MAX_CHANGE = 25.0  # s; more than a whole pit stop costs is further than the model was tested
+AGE_MARGIN = 3  # laps past the oldest tyre anyone ran before the estimate is refused
 
 
 def clean_laps(laps: pd.DataFrame) -> pd.DataFrame:
@@ -59,7 +62,7 @@ def refusal(race: races.Race) -> str | None:
             f"This race has only {clean} clean green-flag laps, and measuring tyre wear from "
             f"it takes at least {MIN_CLEAN_LAPS}."
         )
-    if strategy.pit_loss(green_stops(race.laps)) is None:
+    if typical_cost(stop_costs(race.laps), neutral=False) is None:
         return "No stops under green flags could be timed, so there's no pit loss to work with."
     return None
 
@@ -74,11 +77,35 @@ def under_neutral(lap: int, neutral: set[int]) -> bool:
     return lap in neutral or lap + 1 in neutral
 
 
-def green_stops(laps: pd.DataFrame) -> pd.DataFrame:
+def stop_costs(laps: pd.DataFrame) -> pd.DataFrame:
+    """What each tyre stop cost against the rest of the field on the same two laps.
+
+    The in-lap and out-lap together, minus what cars that didn't stop did on those laps. Under
+    a safety car every lap is slow, so a cost measured against green-flag pace would count the
+    slowness of the whole field as the cost of stopping.
+    """
     stops = strategy.pit_stops(laps)
+    racing = laps[laps["PitInTime"].isna() & laps["PitOutTime"].isna()]
+    cars = racing.groupby("LapNumber")["LapTimeSeconds"]
+    typical = cars.median().where(cars.size() >= MIN_CARS_ON_LAP)
+    times = laps.set_index(["Driver", "LapNumber"])["LapTimeSeconds"]
+    cost = []
+    for driver, lap in zip(stops["Driver"], stops["Lap"], strict=True):
+        taken = times.get((driver, float(lap)), np.nan) + times.get(
+            (driver, float(lap + 1)), np.nan
+        )
+        cost.append(taken - typical.get(float(lap), np.nan) - typical.get(float(lap + 1), np.nan))
     neutral = neutral_laps(laps)
-    green = [not under_neutral(lap, neutral) for lap in stops["Lap"]]
-    return stops[np.asarray(green, dtype=bool)]
+    stops = stops.assign(Cost=cost, Neutral=[under_neutral(lap, neutral) for lap in stops["Lap"]])
+    return stops.dropna(subset=["Cost"])
+
+
+def typical_cost(stops: pd.DataFrame, neutral: bool) -> float | None:
+    """The median cost of a stop in these conditions, if enough stops were made in them."""
+    costs = stops.loc[stops["Neutral"] == neutral, "Cost"]
+    costs = costs[(costs > 0) & (costs < strategy.MAX_PIT_LANE)]
+    needed = MIN_NEUTRAL_STOPS if neutral else 1
+    return float(costs.median()) if len(costs) >= needed else None
 
 
 @dataclass(frozen=True)
@@ -163,8 +190,8 @@ def movable_stops(laps: pd.DataFrame, driver: str) -> list[Stop]:
 class WhatIf:
     laps: pd.DataFrame  # LapNumber, Actual, Estimated
     tyres: float  # seconds gained or lost on the tyres, positive is slower
+    tyre_laps: int  # laps on which the tyre differs from what really happened
     pit: float  # seconds gained or lost from stopping under different conditions
-    beyond: dict[str, int]  # compounds run past anything seen in this race, and to what age
 
     @property
     def total(self) -> float:
@@ -192,22 +219,18 @@ def move(race_laps: pd.DataFrame, model: Model, driver: str, stop: Stop, to: int
     was, now = under_neutral(stop.lap, neutral), under_neutral(to, neutral)
     pit = 0.0
     if was != now:
-        green = green_stops(race_laps)
-        all_stops = strategy.pit_stops(race_laps)
-        slow = all_stops[~all_stops.index.isin(green.index)]
-        cheap = strategy.pit_loss(slow)
-        if cheap is None or len(slow) < MIN_NEUTRAL_STOPS:
-            where = "that lap was" if now else "the real stop was"
+        costs = stop_costs(race_laps)
+        was_cost, now_cost = typical_cost(costs, was), typical_cost(costs, now)
+        if was_cost is None or now_cost is None:
+            where = "that lap is" if now else "the real stop was"
             raise CantEstimate(
                 f"Moving the stop there changes whether it happens under a safety car or VSC "
                 f"({where}), and too few cars stopped under one to know what that's worth."
             )
-        costs = {False: strategy.pit_loss(green), True: cheap}
-        pit = costs[now] - costs[was]
+        pit = now_cost - was_cost
 
     first = min(stop.lap, to) + 1
     deltas: dict[int, float] = {}
-    beyond: dict[str, int] = {}
 
     def tyre_at(lap: int, pitted: int) -> tuple[str, float]:
         if lap <= pitted:
@@ -219,10 +242,30 @@ def move(race_laps: pd.DataFrame, model: Model, driver: str, stop: Stop, to: int
     for lap in own.index[(own.index >= first) & (own.index <= stint_end)]:
         compound, age = tyre_at(lap, to)
         if age > model.oldest.get(compound, 0) + AGE_MARGIN:
-            beyond[compound] = max(beyond.get(compound, 0), int(age))
+            # A straight line past the oldest tyre anyone ran is where a cliff would hide.
+            raise CantEstimate(
+                f"That runs the {compound.title()} tyre to {int(age)} laps old, but nobody in "
+                f"this race got a clean lap out of one older than {model.oldest[compound]:.0f}, "
+                "so there's nothing to say how it would wear."
+            )
         if lap in neutral:
             continue  # behind the safety car the tyres don't set the pace
         deltas[lap] = model.tyre(compound, age) - model.tyre(*tyre_at(lap, stop.lap))
+
+    # Between the two stops the car is on a different tyre than it really was; after both, the
+    # same tyre at a different age, which is a much smaller difference.
+    switched = [delta for lap, delta in deltas.items() if first <= lap <= max(stop.lap, to)]
+    if switched and abs(sum(switched)) / len(switched) > MAX_TYRE_GAP:
+        raise CantEstimate(
+            "The fitted tyre pace differs by more than three seconds a lap between the "
+            "tyres involved, which is more than real compounds differ by. This race's fit isn't "
+            "reliable enough there."
+        )
+    if abs(sum(deltas.values()) + pit) > MAX_CHANGE:
+        raise CantEstimate(
+            f"That would change the race by more than {MAX_CHANGE:.0f} s, about a whole pit stop. "
+            "The model was only tested on smaller differences than that, so it won't give a number."
+        )
 
     actual = own["LapTimeSeconds"]
     estimated = actual.add(pd.Series(deltas, dtype=float), fill_value=0).reindex(own.index)
@@ -244,18 +287,24 @@ def move(race_laps: pd.DataFrame, model: Model, driver: str, stop: Stop, to: int
             {"LapNumber": own.index, "Actual": actual.to_numpy(), "Estimated": estimated.to_numpy()}
         ),
         tyres=float(sum(deltas.values())),
+        tyre_laps=sum(abs(delta) > 1e-9 for delta in deltas.values()),
         pit=float(pit),
-        beyond=beyond,
     )
 
 
 def finishing_position(
-    race_laps: pd.DataFrame, classified: list[str], driver: str, seconds: float
-) -> tuple[int, int] | None:
-    """The driver's place in the result, and where `seconds` more or less would have put them.
+    race_laps: pd.DataFrame,
+    classified: list[str],
+    driver: str,
+    seconds: float,
+    margin: float = 0.0,
+) -> tuple[int, int, int, int] | None:
+    """The driver's place in the result, where `seconds` more or less would have put them, and
+    the best and worst place if the time change is `margin` seconds out either way.
 
     Only cars that finished on the same lap can change places with them. None if the driver
-    wasn't classified or has no time at the flag.
+    wasn't classified or has no time at the flag. Nothing here can be checked against a race:
+    no race was run both ways, and the other cars are assumed not to react.
     """
     if driver not in classified:
         return None
@@ -267,9 +316,13 @@ def finishing_position(
     same = finish[finish["LapNumber"] == finish.at[driver, "LapNumber"]]
     times = same["Time"].dt.total_seconds()
     others = times.drop(driver)
-    shift = int((others < times[driver] + seconds).sum() - (others < times[driver]).sum())
     place = classified.index(driver) + 1
-    return place, place + shift
+    real = int((others < times[driver]).sum())
+
+    def shifted(change: float) -> int:
+        return max(place + int((others < times[driver] + change).sum()) - real, 1)
+
+    return place, shifted(seconds), shifted(seconds - margin), shifted(seconds + margin)
 
 
 def validate(root: Path = races.DATA_DIR) -> pd.DataFrame:
@@ -315,6 +368,27 @@ def validate(root: Path = races.DATA_DIR) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def spread(root: Path = races.DATA_DIR, reach: int = 10) -> pd.DataFrame:
+    """Every stop in every dry race moved by up to `reach` laps either way: how big the answers
+    are, or why there isn't one. One row per move, with the size of the change in seconds."""
+    rows = []
+    for path in races.saved_races(root)["Path"]:
+        race = races.read_race(path)
+        if refusal(race):
+            continue
+        model = fit(clean_laps(race.laps))
+        for driver in race.drivers:
+            for stop in movable_stops(race.laps, driver):
+                for shift in range(-reach, reach + 1):
+                    if shift and stop.earliest <= stop.lap + shift <= stop.latest:
+                        try:
+                            result = move(race.laps, model, driver, stop, stop.lap + shift)
+                            rows.append({"Shift": shift, "Change": abs(result.total), "Why": ""})
+                        except CantEstimate as reason:
+                            rows.append({"Shift": shift, "Change": np.nan, "Why": str(reason)})
+    return pd.DataFrame(rows, columns=["Shift", "Change", "Why"])
+
+
 def main() -> None:
     scores = validate()
     print(f"{scores.groupby(['Year', 'Race']).ngroups} races")
@@ -325,6 +399,19 @@ def main() -> None:
             f"mean error {lap:.3f} s a lap; stint average off by "
             f"{group['StintError'].mean():.3f} s a lap (median {group['StintError'].median():.3f})"
         )
+    moves = spread()
+    shown = moves.dropna(subset=["Change"])
+    for label, rows in (
+        ("every move", shown),
+        ("moves of 5 laps", shown[shown["Shift"].abs() == 5]),
+    ):
+        quantiles = rows["Change"].quantile([0.5, 0.95, 0.99])
+        print(
+            f"{label}: {len(rows)} answers, |change| median {quantiles[0.5]:.1f} s, "
+            f"95th {quantiles[0.95]:.1f} s, 99th {quantiles[0.99]:.1f} s, "
+            f"max {rows['Change'].max():.1f} s"
+        )
+    print(f"refused: {moves['Change'].isna().sum()} of {len(moves)} moves")
 
 
 if __name__ == "__main__":

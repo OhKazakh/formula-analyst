@@ -14,7 +14,14 @@ VALIDATION = (
     "Tested by hiding each of 5,456 real stints from 133 races and predicting it from the rest "
     "of its race, the model was off by 0.52 s on a typical lap (0.60 s if tyre wear is ignored), "
     "and a stint's average lap time by 0.33 s. So an answer for a stop moved five laps can "
-    "easily be a second or two out."
+    "easily be a second or two out. Moving every real stop by up to ten laps either way, the "
+    "median answer was 2 s and 99 in 100 were under 16 s."
+)
+
+
+FINISH_HELP = (
+    "Not validated. No race was run both ways, so nothing can confirm which cars would really "
+    "have been passed or held up. Treat it as a rough guide."
 )
 
 
@@ -81,8 +88,13 @@ def assumptions(model: what_if.Model, stop: what_if.Stop) -> str:
 - **Everything else stays as it was**: the other cars, their stops, the safety cars, and the
   driver's other stops. Traffic, undercuts and defending aren't modelled, and time gained before
   a safety car would in reality have been wiped out by it.
-- **The finishing position** takes the time change off their time at the flag and counts the
-  cars on the same lap they'd pass or fall behind.
+- **Some moves get no number**: one that runs a tyre older than anyone's in that race, one that
+  swaps a green-flag stop for a safety car one when too few cars stopped under it to price it,
+  and any that would change the race by more than a whole pit stop (25 s).
+- **The finishing position is a rough guide, not a validated result.** It takes the time change
+  off their time at the flag and counts the cars on the same lap they'd pass or fall behind,
+  with the other cars assumed not to react. No race was ever run both ways, so it can't be
+  tested.
 
 {VALIDATION}"""
 
@@ -145,20 +157,26 @@ def what_if_section(race: races.Race, bundle_version: str) -> None:
             )
         st.markdown(text + ".")
 
+    margin = what_if.STINT_ERROR * result.tyre_laps
     places = what_if.finishing_position(
-        race.laps, classified(race, bundle_version), driver, result.total
+        race.laps, classified(race, bundle_version), driver, result.total, margin
     )
     time_column, real, estimate = st.columns(3)
     time_column.metric("Race time", f"{result.total:+.1f} s")
     real.metric("Really finished", f"P{places[0]}" if places else "Not classified")
-    estimate.metric("Estimated finish", f"P{places[1]}" if places else "–")
-
-    for compound, age in result.beyond.items():
-        st.warning(
-            f"This runs the {compound.lower()} tyre to {age} laps old, but nobody in this race "
-            f"got a clean lap out of one older than {model.oldest.get(compound, 0):.0f}. "
-            "Past that the estimate is a guess."
+    estimate.metric(
+        "Rough finish guide",
+        f"P{places[1]}" if places else "–",
+        help=FINISH_HELP,
+    )
+    if places and places[2] != places[3]:
+        st.caption(
+            f"Allowing for the model's usual error ({margin:.1f} s over the laps that changed), "
+            f"anywhere from P{places[2]} to P{places[3]}."
         )
+    elif places:
+        st.caption("The same place whether the estimate is a little too quick or too slow.")
+
     show(lap_times_figure(result, stop, to))
     st.caption(
         "Lap times as driven, and as estimated with the stop moved. The dashed lines mark the "

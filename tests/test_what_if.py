@@ -103,7 +103,7 @@ def test_a_stop_can_move_between_its_neighbours(laps):
     assert (stop.earliest, stop.latest) == (3, 57)
 
 
-@pytest.mark.parametrize("to", [10, 30])
+@pytest.mark.parametrize("to", [17, 30])
 def test_the_time_change_matches_a_race_really_run_that_way(laps, model, to):
     (stop,) = what_if.movable_stops(laps, "D0")
 
@@ -134,10 +134,41 @@ def test_not_moving_the_stop_changes_nothing(laps, model):
     np.testing.assert_allclose(result.laps["Estimated"], result.laps["Actual"])
 
 
-def test_running_a_tyre_past_anything_seen_is_flagged(laps, model):
+def test_running_a_tyre_past_anything_seen_is_refused(laps, model):
     (stop,) = what_if.movable_stops(laps, "D0")
 
-    assert what_if.move(laps, model, "D0", stop, 50).beyond == {"MEDIUM": 50}
+    with pytest.raises(what_if.CantEstimate, match="Medium tyre to"):
+        what_if.move(laps, model, "D0", stop, 50)
+
+
+def test_a_change_bigger_than_a_pit_stop_is_refused(laps, model):
+    (stop,) = what_if.movable_stops(laps, "D0")
+    slow = what_if.Model(
+        model.lap,
+        model.driver,
+        {"MEDIUM": 0.0, "HARD": -1.2},
+        {"MEDIUM": 0.0, "HARD": 0.0},
+        {"MEDIUM": 99.0, "HARD": 99.0},
+        model.laps,
+    )
+
+    with pytest.raises(what_if.CantEstimate, match="whole pit stop"):
+        what_if.move(laps, slow, "D0", stop, 40)
+
+
+def test_an_implausible_gap_between_compounds_is_refused(laps, model):
+    (stop,) = what_if.movable_stops(laps, "D0")
+    odd = what_if.Model(
+        model.lap,
+        model.driver,
+        {"MEDIUM": 0.0, "HARD": -4.0},
+        {"MEDIUM": 0.0, "HARD": 0.0},
+        model.oldest,
+        model.laps,
+    )
+
+    with pytest.raises(what_if.CantEstimate, match="more than three seconds"):
+        what_if.move(laps, odd, "D0", stop, 20)
 
 
 def test_a_compound_with_too_few_laps_is_refused(laps, model):
@@ -166,10 +197,32 @@ def test_finishing_position_counts_the_cars_on_the_same_lap():
     )
     order = ["AAA", "BBB", "CCC", "DDD"]
 
-    assert what_if.finishing_position(finish, order, "CCC", -8.0) == (3, 2)
-    assert what_if.finishing_position(finish, order, "AAA", 15.0) == (1, 3)
-    assert what_if.finishing_position(finish, order, "DDD", -60.0) == (4, 4)
+    assert what_if.finishing_position(finish, order, "CCC", -8.0)[:2] == (3, 2)
+    assert what_if.finishing_position(finish, order, "AAA", 15.0)[:2] == (1, 3)
+    assert what_if.finishing_position(finish, order, "DDD", -60.0)[:2] == (4, 4)
     assert what_if.finishing_position(finish, order[:2], "CCC", -8.0) is None
+    # The range is where the place ends up if the time change is 3 s out either way.
+    assert what_if.finishing_position(finish, order, "CCC", -5.0, margin=3.0) == (3, 3, 2, 3)
+    assert what_if.finishing_position(finish, order, "CCC", -8.0, margin=3.0) == (3, 2, 1, 3)
+
+
+def test_a_stop_under_the_safety_car_is_costed_against_the_field_not_green_pace():
+    under = race_laps()
+    slow = under["LapNumber"].isin([40.0, 41.0, 42.0])
+    under.loc[slow, "LapTimeSeconds"] += 40  # everyone crawls behind the safety car
+    under.loc[slow, "TrackStatus"] = "4"
+    pit = under["Driver"].isin(["D0", "D1", "D2"]) & under["LapNumber"].isin([40.0, 41.0])
+    under.loc[pit & (under["LapNumber"] == 40.0), "PitInTime"] = pd.Timedelta(seconds=1)
+    under.loc[pit & (under["LapNumber"] == 41.0), "PitOutTime"] = pd.Timedelta(seconds=10)
+    under.loc[pit, "LapTimeSeconds"] += 10
+    under.loc[pit & (under["LapNumber"] == 40.0), "Stint"] = 1.0
+    under.loc[pit & (under["LapNumber"] == 41.0), "Stint"] = 2.0
+
+    costs = what_if.stop_costs(under)
+    neutral = costs[costs["Neutral"]]
+
+    assert set(neutral["Driver"]) >= {"D0", "D1", "D2"}
+    assert what_if.typical_cost(costs, neutral=True) == pytest.approx(20.0, abs=2.0)
 
 
 def open_strategy(race):
@@ -183,7 +236,7 @@ def open_strategy(race):
 def test_the_strategy_tab_shows_a_what_if_for_a_dry_race():
     app = open_strategy("bahrain-grand-prix")
 
-    assert any(metric.label == "Estimated finish" for metric in app.metric)
+    assert any(metric.label == "Rough finish guide" for metric in app.metric)
 
 
 def test_the_strategy_tab_explains_why_a_wet_race_has_none():
