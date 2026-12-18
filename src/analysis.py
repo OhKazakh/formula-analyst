@@ -94,7 +94,8 @@ def degradation(
     timed = laps.dropna(subset=["Stint", "TyreLife", time_column])
     rows = []
     for (driver, stint), stint_laps in timed.groupby(["Driver", "Stint"]):
-        if len(stint_laps) < min_laps:
+        # A flat tyre age has no slope; polyfit would return noise.
+        if len(stint_laps) < min_laps or stint_laps["TyreLife"].nunique() < 2:
             continue
         fit = linear_fit(stint_laps["TyreLife"], stint_laps[time_column])
         rows.append(
@@ -563,8 +564,7 @@ def lap_distribution_figure(
     styles: Styles,
     compound_colors: dict[str, str],
 ) -> go.Figure:
-    quick = quick_laps(laps)
-    groups = [(driver, quick[quick["Driver"] == driver]) for driver in drivers]
+    groups = [(driver, laps[laps["Driver"] == driver]) for driver in drivers]
     groups = [(driver, rows) for driver, rows in groups if rows["LapTimeSeconds"].nunique() > 1]
     figure = go.Figure()
     rng = np.random.default_rng(0)

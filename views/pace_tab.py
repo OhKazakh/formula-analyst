@@ -98,7 +98,7 @@ def lap_distribution(race: races.Race) -> None:
         st.info("Pick at least one driver.")
         return
     figure = analysis.lap_distribution_figure(
-        race.laps, drivers, race.driver_styles, race.compound_colors
+        analysis.quick_laps(race.laps), drivers, race.driver_styles, race.compound_colors
     )
     if not figure.data:
         st.info("None of these drivers have enough representative laps to compare.")
