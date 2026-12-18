@@ -1,4 +1,5 @@
 """Open the live app in a browser so Streamlit Cloud counts a visit, waking it if asleep."""
+
 from playwright.sync_api import sync_playwright
 
 URL = "https://formula-analyst.streamlit.app/"
