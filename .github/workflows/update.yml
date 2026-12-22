@@ -55,6 +55,29 @@ jobs:
           git -C data config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git -C data commit -m "$message"
           git -C data push
+      # A dry run unless the repo variable BLUESKY_POST is 1. The data is already saved by now,
+      # so a failure here can't lose it, and the next run tries again.
+      - name: Post the race to Bluesky
+        continue-on-error: true
+        env:
+          BLUESKY_POST: ${{ vars.BLUESKY_POST }}
+          BLUESKY_HANDLE: ${{ secrets.BLUESKY_HANDLE }}
+          BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
+        run: |
+          if [ "$BLUESKY_POST" = "1" ]; then pip install atproto==0.0.75; fi
+          python -m scripts.post_race
+          git -C data add -A posted.json 2>/dev/null || exit 0
+          if git -C data diff --cached --quiet; then exit 0; fi
+          git -C data config user.name "github-actions[bot]"
+          git -C data config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C data commit -m "Record the race posted to Bluesky"
+          git -C data push
+      - uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          name: bluesky-post
+          path: bluesky-post
+          if-no-files-found: ignore
       # GitHub turns off the schedule of a public repo after 60 days without a commit, which
       # would be before preseason testing.
       - name: Keep the schedule on
