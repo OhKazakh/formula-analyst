@@ -757,7 +757,11 @@ def race_summary(laps: pd.DataFrame, winner: str) -> RaceSummary:
     leaders = pd.Series(dtype=str)
     if "Time" in laps.columns:
         positions = lap_positions(laps)
-        leaders = positions[positions["Position"] == 1].sort_values("LapNumber")["Driver"]
+        top = positions[positions["Position"] == 1].set_index("LapNumber")["Driver"].sort_index()
+        if not top.empty:
+            # A lap missing from the timing went to whoever led both before and after it.
+            every = top.reindex(np.arange(top.index.min(), top.index.max() + 1))
+            leaders = every.ffill().where(every.ffill() == every.bfill()).dropna()
     led = leaders.value_counts()
 
     ordered = laps.sort_values(["Driver", "LapNumber"])

@@ -39,7 +39,9 @@ def _teams(laps: pd.DataFrame) -> pd.Series:
 
 def qualifying_results(laps: pd.DataFrame, order: list[str], session: str) -> pd.DataFrame:
     labels = part_labels(session)
-    valid = laps[laps["LapTimeSeconds"].notna() & ~laps["Deleted"]]
+    # Some in- and out-laps carry a bogus time, quicker than anything the driver really set.
+    in_pits = laps["PitInTime"].notna() | laps["PitOutTime"].notna()
+    valid = laps[laps["LapTimeSeconds"].notna() & ~laps["Deleted"] & ~in_pits]
     best = valid.pivot_table(
         index="Driver", columns="Part", values="LapTimeSeconds", aggfunc="min"
     ).reindex(columns=PARTS)

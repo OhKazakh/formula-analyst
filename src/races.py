@@ -18,6 +18,9 @@ ROOT = Path(__file__).resolve().parent.parent
 CACHE_DIR = ROOT / "cache"
 DATA_DIR = ROOT / "data"
 
+# Races whose saved timing runs past what counted: the chequered flag came a lap or two early,
+# or the race was stopped and classified on an earlier lap.
+LAPS_COUNTED = {(2018, 7): 68, (2019, 17): 52, (2021, 12): 1, (2022, 18): 28}
 SAME_LAYOUT = 0.02  # lap lengths this close count as the same layout of a circuit
 # FastF1 quietly falls back to the live timing index when its own schedule can't be fetched,
 # and that index numbers rounds differently (it counts the cancelled 2023 Imola race).
@@ -317,7 +320,7 @@ def read_optional(path: Path, columns: list[str]) -> pd.DataFrame:
 def read_race(path: Path) -> Race:
     meta = json.loads((path / "race.json").read_text())
     track = read_optional(path / "track.parquet", TRACK_COLUMNS)
-    return Race(
+    race = Race(
         year=meta["year"],
         round_number=meta["round"],
         event=meta["event"],
@@ -335,6 +338,134 @@ def read_race(path: Path) -> Race:
         radio=read_optional(path / "radio.parquet", RADIO_COLUMNS),
         session=meta.get("session", RACE),
     )
+    if race.session not in RACES:
+        return race
+    year_dir = path.parent if race.session == RACE else path.parent.parent
+    return official_record(race, read_optional(year_dir / "results.parquet", ["Round"]))
+
+
+def official_record(race: Race, results: pd.DataFrame) -> Race:
+    """The saved timing of a race or sprint, brought in line with the official record."""
+    laps = race.laps
+    if (race.year, race.round_number, race.session) == (2020, 1, RACE):
+        laps = restore_austria_2020(laps)
+    if "Stint" in laps:
+        laps = change_tyres_in_the_pits(laps)
+    if (race.year, race.round_number, race.session) == (2018, 3, RACE):
+        laps = stints_by_pit_exit(laps)
+    counted = LAPS_COUNTED.get((race.year, race.round_number)) if race.session == RACE else None
+    if counted is None and "Time" in laps:
+        # The winner's last timed lap: a time limit or a red flag can end a race early.
+        winner = laps[laps["Driver"].isin(race.order[:1])].dropna(subset=["Time"])
+        last = race.total_laps if winner.empty else int(winner["LapNumber"].max())
+        counted = min(race.total_laps, last)
+    counted = race.total_laps if counted is None else counted
+    after = laps["LapNumber"] > counted
+    if "TrackStatus" in laps and laps.loc[after, "TrackStatus"].str.contains("5", na=False).any():
+        # A race stopped and never restarted still shows its red flag ("5").
+        last = laps["LapNumber"] == counted
+        laps = laps.assign(TrackStatus=laps["TrackStatus"].mask(last, laps["TrackStatus"] + "5"))
+    laps = laps[~after]
+    if "Status" in results and "IsPersonalBest" in laps:
+        struck = results[
+            (results["Round"] == race.round_number)
+            & (results["Session"] == race.session)
+            & (results["Status"] == "Disqualified")
+        ]["Driver"]
+        # A disqualified driver's lap doesn't count as the race's fastest.
+        laps = laps.assign(IsPersonalBest=laps["IsPersonalBest"] & ~laps["Driver"].isin(struck))
+    return replace(race, laps=laps, total_laps=counted)
+
+
+def change_tyres_in_the_pits(laps: pd.DataFrame) -> pd.DataFrame:
+    """Move a new set the timing shows a few laps late back to the pit visit that fitted it."""
+    fixed = laps.copy()
+    for _, driver in laps.sort_values("LapNumber").groupby("Driver"):
+        stint = driver["Stint"].to_numpy()
+        visits = np.flatnonzero(driver["PitInTime"].notna())
+        for visit, following in zip(visits, [*visits[1:], len(driver)], strict=False):
+            late = [
+                lap
+                for lap in range(visit, min(visit + 5, following, len(driver) - 1))
+                if stint[lap] != stint[lap + 1] and not np.isnan(stint[lap : lap + 2]).any()
+            ]
+            if not late or late[0] == visit:
+                continue
+            first_shown = driver.iloc[late[0] + 1]
+            moved = driver.index[visit + 1 : late[0] + 1]
+            fixed.loc[driver.index[driver["Stint"] == first_shown["Stint"]], "TyreLife"] += len(
+                moved
+            )
+            fixed.loc[moved, "Stint"] = first_shown["Stint"]
+            fixed.loc[moved, "Compound"] = first_shown["Compound"]
+            fixed.loc[moved, "TyreLife"] = first_shown["TyreLife"] + np.arange(len(moved))
+    return fixed
+
+
+def stints_by_pit_exit(laps: pd.DataFrame) -> pd.DataFrame:
+    """For a race whose tyre feed lost when sets changed: a stint ends at every pit exit."""
+    ordered = laps.sort_values(["Driver", "LapNumber"])
+    stint = ordered["PitOutTime"].notna().groupby(ordered["Driver"]).cumsum() + 1
+    final = stint.groupby(ordered["Driver"]).transform("max")
+    # Only the compounds a driver started and finished on are certain.
+    known = ordered["Compound"].where((stint == 1) | (stint == final))
+    first = ordered["Compound"].groupby(ordered["Driver"]).transform("first")
+    last = ordered["Compound"].groupby(ordered["Driver"]).transform("last")
+    known = known.mask(stint == 1, first).mask((stint == final) & (final > 1), last)
+    return laps.assign(
+        Stint=stint.astype(float).reindex(laps.index),
+        Compound=known.reindex(laps.index),
+        TyreLife=np.nan,  # ages counted from the wrong lap
+    )
+
+
+# The saved timing of the 2020 Austrian Grand Prix skips official laps 9 to 13 (10 to 13 for
+# Bottas): later laps are numbered too low and end that much too early. These are the official
+# times of each driver's missing laps, in seconds, from Jolpica.
+AUSTRIA_2020_LOST = {
+    "ALB": 351.904,
+    "BOT": 277.846,
+    "GAS": 354.988,
+    "GIO": 358.031,
+    "GRO": 358.884,
+    "HAM": 347.52,
+    "KVY": 355.316,
+    "LAT": 361.511,
+    "LEC": 352.694,
+    "MAG": 356.973,
+    "NOR": 351.326,
+    "OCO": 358.177,
+    "PER": 351.434,
+    "RAI": 0.0,  # their clocks are whole: the missing laps are inside one long one
+    "RIC": 354.775,
+    "RUS": 0.0,
+    "SAI": 352.731,
+    "STR": 356.013,
+    "VET": 355.854,
+}
+
+
+def restore_austria_2020(laps: pd.DataFrame) -> pd.DataFrame:
+    # The flags were saved under the official lap numbers, unlike the timing around them.
+    flags = (
+        laps.set_index(["Driver", "LapNumber"])["TrackStatus"] if "TrackStatus" in laps else None
+    )
+    bottas = laps["Driver"] == "BOT"
+    lost = laps["Driver"].map(AUSTRIA_2020_LOST)
+    after = lost.notna() & (laps["LapNumber"] >= np.where(bottas, 10, 9))
+    shift = pd.to_timedelta(lost.where(after, 0).fillna(0), unit="s")
+    skipped = np.where(after, np.where(bottas, 4, 5), 0)
+    # Verstappen's last lap is two laps in one, from before he retired.
+    merged = (laps["Driver"] == "VER") & (laps["LapNumber"] == 10)
+    laps = laps.assign(
+        LapNumber=laps["LapNumber"] + skipped,
+        Time=laps["Time"] + shift,
+        LapStartTime=laps["LapStartTime"] + shift,
+    )
+    if flags is not None:
+        keys = pd.MultiIndex.from_frame(laps[["Driver", "LapNumber"]])
+        laps = laps.assign(TrackStatus=flags.reindex(keys).fillna("1").to_numpy())
+    return laps[~merged]
 
 
 # Streamlit Cloud reloads code after a push but keeps st.cache_data, so caches key on this.

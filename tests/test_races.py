@@ -315,3 +315,106 @@ def test_a_circuit_of_another_length_is_not_borrowed(tmp_path):
     loaded = races.load_race(2025, "Italian Grand Prix", "Qualifying", root=tmp_path)
 
     assert loaded.track.empty
+
+
+def timed_race(year: int, round_number: int, winner_laps: int, total: int) -> races.Race:
+    """A race between AAA, who wins, and BBB, with every lap a second apart."""
+    rows = [(driver, lap) for driver in ("AAA", "BBB") for lap in range(1, winner_laps + 1)]
+    laps = pd.DataFrame(rows, columns=["Driver", "LapNumber"]).astype({"LapNumber": float})
+    seconds = laps["LapNumber"] * 90 + (laps["Driver"] == "BBB")
+    laps = laps.assign(
+        Time=pd.to_timedelta(seconds, unit="s"),
+        LapStartTime=pd.to_timedelta(seconds - 90, unit="s"),
+        IsPersonalBest=True,
+    )
+    return replace(make_race(), year=year, round_number=round_number, total_laps=total, laps=laps)
+
+
+def no_results() -> pd.DataFrame:
+    return pd.DataFrame(columns=["Round", "Session", "Driver", "Status"])
+
+
+@pytest.mark.parametrize(
+    "year, round_number, saved, total, counted",
+    [
+        (2024, 1, 64, 77, 64),  # a time limit ends the race early
+        (2018, 7, 70, 70, 68),  # the chequered flag came two laps early
+        (2024, 1, 57, 57, 57),
+    ],
+)
+def test_the_race_is_as_long_as_the_laps_that_counted(year, round_number, saved, total, counted):
+    race = races.official_record(timed_race(year, round_number, saved, total), no_results())
+
+    assert race.total_laps == counted
+    assert race.laps["LapNumber"].max() == counted
+
+
+def test_a_disqualified_drivers_lap_is_not_the_fastest():
+    results = no_results()
+    results.loc[0] = [1, "Race", "AAA", "Disqualified"]
+
+    laps = races.official_record(timed_race(2024, 1, 3, 3), results).laps
+
+    assert laps.groupby("Driver")["IsPersonalBest"].any().to_dict() == {"AAA": False, "BBB": True}
+
+
+def test_austria_2020_gets_its_missing_laps_back_on_the_clock():
+    race = timed_race(2020, 1, 12, 71)
+    race = replace(race, laps=race.laps.replace({"Driver": {"AAA": "BOT", "BBB": "HAM"}}))
+    flags = np.where(race.laps["LapNumber"] == 8, "4", "1")
+
+    laps = races.restore_austria_2020(race.laps.assign(TrackStatus=flags)).set_index("Driver")
+
+    assert laps.loc["BOT", "LapNumber"].tolist()[8:] == [9, 14, 15, 16]
+    assert laps.loc["HAM", "LapNumber"].tolist()[7:] == [8, 14, 15, 16, 17]
+    bottas = laps.loc["BOT", "Time"].dt.total_seconds().tolist()
+    assert bottas[8:10] == pytest.approx([9 * 90, 10 * 90 + 277.846])
+    assert laps.loc[laps["TrackStatus"] == "4", "LapNumber"].tolist() == [8, 8]
+
+
+def test_a_race_stopped_for_good_keeps_its_red_flag():
+    race = timed_race(2021, 12, 3, 44)
+    laps = race.laps.assign(TrackStatus=np.where(race.laps["LapNumber"] == 3, "5", "1"))
+
+    fixed = races.official_record(replace(race, laps=laps), no_results())
+
+    assert fixed.total_laps == 1
+    assert fixed.laps["TrackStatus"].tolist() == ["15", "15"]
+
+
+def pit_laps(stints: list[float], compounds: list[str], in_lap: int) -> pd.DataFrame:
+    count = len(stints)
+    pit_in = [pd.Timedelta(minutes=lap) if lap == in_lap else pd.NaT for lap in range(1, count + 1)]
+    pit_out = [pd.NaT] * count
+    pit_out[in_lap] = pd.Timedelta(minutes=in_lap, seconds=20)
+    return pd.DataFrame(
+        {
+            "Driver": ["AAA"] * count,
+            "LapNumber": np.arange(1.0, count + 1),
+            "Stint": stints,
+            "Compound": compounds,
+            "TyreLife": [1.0, 2.0, 3.0, 4.0, 5.0, 1.0],
+            "PitInTime": pit_in,
+            "PitOutTime": pit_out,
+        }
+    )
+
+
+def test_a_new_set_shown_late_is_fitted_at_the_pit_visit():
+    laps = pit_laps([1, 1, 1, 1, 1, 2], ["SOFT"] * 5 + ["HARD"], in_lap=2)
+
+    fixed = races.change_tyres_in_the_pits(laps)
+
+    assert fixed["Stint"].tolist() == [1, 1, 2, 2, 2, 2]
+    assert fixed["Compound"].tolist() == ["SOFT"] * 2 + ["HARD"] * 4
+    assert fixed["TyreLife"].tolist() == [1, 2, 1, 2, 3, 4]
+
+
+def test_stints_can_end_at_every_pit_exit():
+    laps = pit_laps([1, 1, 1, 1, 1, 2], ["SOFT"] * 5 + ["HARD"], in_lap=2)
+
+    fixed = races.stints_by_pit_exit(laps)
+
+    assert fixed["Stint"].tolist() == [1, 1, 2, 2, 2, 2]
+    assert fixed["Compound"].tolist() == ["SOFT"] * 2 + ["HARD"] * 4
+    assert fixed["TyreLife"].isna().all()

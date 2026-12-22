@@ -1,4 +1,5 @@
 import io
+from dataclasses import replace
 
 import pandas as pd
 import pytest
@@ -56,6 +57,14 @@ def test_the_key_stat_is_the_most_telling_one_available(grid, led, expected):
     found = summary_image.key_stat(make_race(), summary(led), season(grid), "VER")
 
     assert found == expected
+
+
+def test_a_race_of_one_lap_reads_as_one_lap():
+    race = replace(make_race(), total_laps=1)
+
+    found = summary_image.key_stat(race, summary({"VER": 1}), None, "VER")
+
+    assert found == ("Led the only lap", "")
 
 
 def test_the_key_stat_works_without_saved_results():
