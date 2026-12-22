@@ -138,18 +138,49 @@ def test_a_race_without_representative_laps_has_no_empty_charts_or_tables():
 
 
 @pytest.mark.parametrize(
-    ("order", "expected"),
+    ("order", "penalty", "expected"),
     [
-        (["VET", "HAM"], "**VET** won by 1.3 s from HAM."),
-        (["HAM", "VET"], "**VET** took the flag first, but **HAM** won after penalties."),
-        (["LEC", "VET"], ""),
+        (["VET", "HAM", "LEC"], None, "**VET** won by 1.3 s from HAM."),
+        (
+            ["HAM", "VET", "LEC"],
+            None,
+            "**VET** took the flag first, but **HAM** won after penalties.",
+        ),
+        (
+            ["VET", "LEC", "HAM"],
+            None,
+            "**VET** won. **HAM** was second over the line, but **LEC** was classified second "
+            "after penalties.",
+        ),
+        (
+            ["VET", "HAM", "LEC"],
+            ("HAM", "5 s time penalty"),
+            "**VET** won by 1.3 s from HAM. That's the gap on the road, before any time penalty.",
+        ),
+        (["VET", "HAM", "LEC"], ("LEC", "5 s time penalty"), "**VET** won by 1.3 s from HAM."),
+        (["VET", "HAM", "LEC"], ("HAM", "Reprimand"), "**VET** won by 1.3 s from HAM."),
+        (["BOT", "VET"], None, ""),
     ],
-    ids=["won on the road", "won on a penalty", "winner's last lap missing"],
+    ids=[
+        "won on the road",
+        "won on a penalty",
+        "second place changed by a penalty",
+        "time penalty for second",
+        "time penalty further back",
+        "reprimand",
+        "winner's last lap missing",
+    ],
 )
-def test_winning_margin(order, expected):
-    gaps = pd.DataFrame({"Driver": ["VET", "HAM"], "LapNumber": 70, "Gap": [0.0, 1.342]})
+def test_winning_margin(order, penalty, expected):
+    gaps = pd.DataFrame(
+        {"Driver": ["VET", "HAM", "LEC"], "LapNumber": 70, "Gap": [0.0, 1.342, 5.0]}
+    )
+    penalties = pd.DataFrame(
+        [{"Driver": penalty[0], "Penalty": penalty[1]}] if penalty else [],
+        columns=["Driver", "Penalty"],
+    )
 
-    assert overview_tab.winning_margin(gaps, order) == expected
+    assert overview_tab.winning_margin(gaps, order, penalties) == expected
 
 
 def timing_without_lap_times():

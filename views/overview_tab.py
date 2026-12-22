@@ -45,20 +45,33 @@ def running_order(race: races.Race, summary: analysis.RaceSummary) -> list[str]:
     return highlight
 
 
-def winning_margin(gaps: pd.DataFrame, order: list[str]) -> str:
+def winning_margin(gaps: pd.DataFrame, order: list[str], penalties: pd.DataFrame) -> str:
     final = gaps[gaps["LapNumber"] == gaps["LapNumber"].max()].set_index("Driver")["Gap"]
     if len(order) < 2 or not {order[0], order[1]} <= set(final.index):
         return ""
-    # After a penalty the winner isn't the first car over the line, and the gap isn't a margin.
-    if final.idxmin() != order[0]:
-        return f"**{final.idxmin()}** took the flag first, but **{order[0]}** won after penalties."
-    return f"**{order[0]}** won by {final[order[1]]:.1f} s from {order[1]}."
+    road = final.sort_values().index
+    # After a penalty the classified order differs from the order over the line, and the gap
+    # between the classified top two isn't a margin.
+    if road[0] != order[0]:
+        return f"**{road[0]}** took the flag first, but **{order[0]}** won after penalties."
+    if road[1] != order[1]:
+        return (
+            f"**{order[0]}** won. **{road[1]}** was second over the line, but **{order[1]}** "
+            "was classified second after penalties."
+        )
+    text = f"**{order[0]}** won by {final[order[1]]:.1f} s from {order[1]}."
+    timed = penalties[
+        penalties["Driver"].isin(order[:2]) & penalties["Penalty"].str.contains("time penalty")
+    ]
+    if not timed.empty:
+        text += " That's the gap on the road, before any time penalty."
+    return text
 
 
 def gaps_section(race: races.Race, highlight: list[str]) -> None:
     st.header("How far behind the leader was everyone?")
     gaps = analysis.gap_to_leader(race.laps)
-    if text := winning_margin(gaps, race.order):
+    if text := winning_margin(gaps, race.order, conditions.penalties(race.messages)):
         st.markdown(text)
     neutralised = analysis.neutralised_laps(race.laps)
     show(analysis.gap_figure(gaps, race.drivers, race.driver_styles, highlight, neutralised))
