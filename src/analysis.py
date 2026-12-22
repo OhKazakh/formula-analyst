@@ -386,7 +386,13 @@ def replay_data(
 
 
 def lap_positions(laps: pd.DataFrame) -> pd.DataFrame:
-    timed = laps.dropna(subset=["Time"])[["Driver", "LapNumber", "Time"]]
+    timed = laps.dropna(subset=["Time"])
+    if "LapTimeSeconds" in timed:
+        # The untimed last lap of a car that stopped short was never completed.
+        last = timed["LapNumber"] == timed.groupby("Driver")["LapNumber"].transform("max")
+        short = timed["LapNumber"] < timed["LapNumber"].max()
+        timed = timed[~(last & short & timed["LapTimeSeconds"].isna())]
+    timed = timed[["Driver", "LapNumber", "Time"]]
     ranks = timed.groupby("LapNumber")["Time"].rank(method="first").astype(int)
     return (
         timed.assign(Position=ranks)[["Driver", "LapNumber", "Position"]]

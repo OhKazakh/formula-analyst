@@ -418,3 +418,27 @@ def test_stints_can_end_at_every_pit_exit():
     assert fixed["Stint"].tolist() == [1, 1, 2, 2, 2, 2]
     assert fixed["Compound"].tolist() == ["SOFT"] * 2 + ["HARD"] * 4
     assert fixed["TyreLife"].isna().all()
+
+
+def test_bahrain_2018_gets_its_missing_lap_back():
+    race = timed_race(2018, 2, 14, 15)
+    laps = race.laps.replace({"Driver": {"AAA": "VET", "BBB": "ERI"}})
+    laps = laps.assign(LapTimeSeconds=90.0, LapTime=pd.Timedelta(seconds=90))
+    laps.loc[(laps["Driver"] == "VET") & (laps["LapNumber"] == 14), "LapTimeSeconds"] = np.nan
+
+    fixed = races.restore_bahrain_2018(laps.assign(PitInTime=pd.NaT, PitOutTime=pd.NaT))
+    vettel = fixed[fixed["Driver"] == "VET"]
+
+    # The untimed padding lap goes, and the lap it hid comes back in its place.
+    assert vettel["LapNumber"].tolist() == list(range(1, 15))
+    assert vettel["Time"].dt.total_seconds().iloc[-1] == pytest.approx(13 * 90 + 96.179)
+    assert len(fixed[fixed["Driver"] == "ERI"]) == 14
+
+
+def test_the_official_leader_of_a_lap_crosses_the_line_first():
+    race = timed_race(2026, 21, 3, 3)
+
+    fixed = races.lead_as_recorded(race.laps, {2: "BBB"})
+
+    first = fixed.sort_values("Time").groupby("LapNumber")["Driver"].first()
+    assert first.tolist() == ["AAA", "BBB", "AAA"]
