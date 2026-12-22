@@ -33,6 +33,28 @@ def test_no_margin_when_the_gap_says_nothing(finish):
     assert recap.margin(finish, "VER", "NOR") is None
 
 
+def test_the_gap_is_measured_past_a_disqualified_winner_on_the_road():
+    road = pd.DataFrame(
+        {
+            "Driver": ["RUS", "HAM", "PIA"],
+            "LapNumber": [44.0] * 3,
+            "Time": pd.to_timedelta([100.0, 100.5, 101.1], unit="s"),
+            "TrackStatus": ["1"] * 3,
+        }
+    )
+
+    assert recap.margin(road, "HAM", "PIA") is None
+    assert recap.margin(road, "HAM", "PIA", struck=["RUS"]) == pytest.approx(0.6)
+
+
+def test_the_closest_finish_of_2024_is_the_one_in_the_official_result():
+    season = seasons.load_season(2024)
+
+    stat = recap.closest_finish(season, 24)
+
+    assert (stat.headline, stat.detail) == ("0.6 s", "Hamilton from Piastri, Belgian")
+
+
 def wins(rows):
     return pd.DataFrame(rows, columns=["Round", "Name", "Grid"])
 

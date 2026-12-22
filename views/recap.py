@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -51,13 +52,16 @@ def _most(label: str, rows: pd.DataFrame, word: str) -> Stat:
     return Stat(label, joined(leaders), plural(int(counts.iloc[0]), word) + each)
 
 
-def margin(laps: pd.DataFrame, first: str, second: str) -> float | None:
+def margin(
+    laps: pd.DataFrame, first: str, second: str, struck: Collection[str] = ()
+) -> float | None:
     """Seconds between the winner and the runner-up at the line, or None if that says nothing.
 
     A finish behind the safety car or under a red flag isn't close racing, and after a
     penalty the gap on the road isn't the gap in the result.
     """
-    timed = laps.dropna(subset=["Time"])
+    # A disqualified car still crossed the line, but the gap is between those classified.
+    timed = laps[~laps["Driver"].isin(list(struck))].dropna(subset=["Time"])
     if timed.empty:
         return None
     flag = timed[timed["LapNumber"] == timed["LapNumber"].max()].sort_values("Time")
@@ -77,6 +81,7 @@ def closest_finish(season: seasons.Season, after: int, root: Path = races.DATA_D
     saved = races.saved_races(root)
     saved = saved[(saved["Year"] == season.year) & (saved["Round"] <= after)]
     results = season.results[season.results["Session"] == races.RACE]
+    disqualified = results[results["Status"] == "Disqualified"]
     best = None
     for round_number, path in zip(saved["Round"], saved["Path"], strict=True):
         top = results[(results["Round"] == round_number) & results["Classified"]]
@@ -85,14 +90,16 @@ def closest_finish(season: seasons.Season, after: int, root: Path = races.DATA_D
         if len(top) < 2 or not laps_file.exists():
             continue
         laps = pd.read_parquet(laps_file, columns=["Driver", "LapNumber", "Time", "TrackStatus"])
-        gap = margin(laps, *top["Driver"])
+        struck = disqualified.loc[disqualified["Round"] == round_number, "Driver"]
+        gap = margin(laps, *top["Driver"], struck=struck)
         if gap is not None and (best is None or gap < best[0]):
             best = (gap, top["Name"].tolist(), season.event_name(int(round_number)))
     if best is None:
         return Stat(label, "Not recorded", "")
     gap, (winner, second), event = best
     where = event.removesuffix(" Grand Prix")
-    text = f"{gap:.1f} s" if gap >= 0.95 else f"{gap:.2f} s"
+    # Lap timing is only good to a few hundredths, so one decimal is all it can claim.
+    text = f"{gap:.1f} s"
     return Stat(label, text, f"{surname(winner)} from {surname(second)}, {where}")
 
 
