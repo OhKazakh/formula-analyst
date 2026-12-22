@@ -429,6 +429,25 @@ def test_race_summary_laps_led_and_lead_changes():
     assert summary.lead_changes == 2
 
 
+@pytest.mark.parametrize("after, led", [("AAA", {"AAA": 5}), ("BBB", {"AAA": 2, "BBB": 1})])
+def test_laps_missing_from_the_timing_count_only_for_a_leader_on_both_sides(after, led):
+    front = {1: "AAA", 2: "AAA", 5: after}
+    laps = pd.DataFrame(
+        {
+            "Driver": list(front.values()),
+            "LapNumber": [float(lap) for lap in front],
+            "Stint": 1.0,
+            "LapTime": pd.to_timedelta([90] * 3, unit="s"),
+            "IsPersonalBest": True,
+            "TrackStatus": "1",
+            "PitInTime": pd.NaT,
+            "Time": pd.to_timedelta([90, 180, 450], unit="s"),
+        }
+    )
+
+    assert analysis.race_summary(laps, winner="AAA").laps_led == led
+
+
 def test_gap_to_leader_is_measured_at_each_lap_end():
     laps = pd.DataFrame(
         {

@@ -23,7 +23,7 @@ def qualifying_laps() -> pd.DataFrame:
             {"Driver": d, "Team": f"Team {d}", "Part": p, "LapTimeSeconds": t, "Deleted": deleted}
             for d, p, t, deleted in rows
         ]
-    )
+    ).assign(PitInTime=pd.NaT, PitOutTime=pd.NaT)
 
 
 def test_qualifying_results_use_the_last_part_each_driver_reached():
@@ -35,6 +35,18 @@ def test_qualifying_results_use_the_last_part_each_driver_reached():
     assert table["Best"].tolist() == [80.0, 80.2, 81.0, 82.0]
     assert table["Gap"].tolist() == pytest.approx([0.0, 0.2, 1.0, 2.0])
     assert table["Out"].tolist() == ["Q3", "Q3", "Q2", "Q1"]
+
+
+@pytest.mark.parametrize("column", ["PitInTime", "PitOutTime"])
+def test_qualifying_ignores_the_bogus_times_on_pit_laps(column):
+    laps = qualifying_laps()
+    bogus = laps.iloc[[0]].assign(Part=3, LapTimeSeconds=70.0)
+    bogus[column] = pd.Timedelta(seconds=1)
+    laps = pd.concat([laps, bogus], ignore_index=True)
+
+    table = sessions.qualifying_results(laps, ["AAA", "BBB"], "Qualifying")
+
+    assert table["Best"].tolist() == [80.0, 80.2]
 
 
 def test_sprint_qualifying_parts_are_labelled_sq():
