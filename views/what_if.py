@@ -15,7 +15,7 @@ VALIDATION = (
     "of its race, the model was off by 0.52 s on a typical lap (0.60 s if tyre wear is ignored), "
     "and a stint's average lap time by 0.33 s. So an answer for a stop moved five laps can "
     "easily be a second or two out. Moving every real stop by up to ten laps either way, the "
-    "median answer was 2 s and 99 in 100 were under 16 s."
+    "median answer was 2 s and 99 in 100 were under 17 s."
 )
 
 
