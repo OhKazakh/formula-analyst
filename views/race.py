@@ -264,7 +264,7 @@ def header(race: races.Race, facts: list[str], season: seasons.Season | None) ->
         if not when.empty and pd.notna(when.iloc[0]):
             details.append(f"{when.iloc[0].day} {when.iloc[0]:%B %Y}")
     if race.session in races.RACES:
-        details.append(f"{race.total_laps} laps")
+        details.append(plural(race.total_laps, "lap"))
     st.caption(" · ".join(details))
 
     places = []

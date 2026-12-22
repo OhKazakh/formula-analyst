@@ -198,6 +198,8 @@ def simulated_laps(
     timed = laps.dropna(subset=["LapTimeSeconds"])
     if "Deleted" in timed:
         timed = timed[~timed["Deleted"].fillna(False).astype(bool)]
+    # Some in- and out-laps carry a bogus time, quicker than anything the driver really set.
+    timed = timed[timed["PitInTime"].isna() & timed["PitOutTime"].isna()]
     best = timed.groupby("Driver")["LapTimeSeconds"].min()
     teams = laps.groupby("Driver")["Team"].first()
     traces = {}

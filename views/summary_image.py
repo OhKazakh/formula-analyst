@@ -58,7 +58,8 @@ def key_stat(
             return f"Won from {_ordinal(grid)}", "on the grid"
     led = summary.laps_led.get(winner, 0)
     if led >= race.total_laps > 0:
-        return f"Led all {race.total_laps} laps", ""
+        only = race.total_laps == 1
+        return "Led the only lap" if only else f"Led all {race.total_laps} laps", ""
     if led:
         return f"Led {led} of {race.total_laps} laps", ""
     stops = summary.pit_stops
