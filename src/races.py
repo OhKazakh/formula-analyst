@@ -349,10 +349,14 @@ def official_record(race: Race, results: pd.DataFrame) -> Race:
     laps = race.laps
     if (race.year, race.round_number, race.session) == (2020, 1, RACE):
         laps = restore_austria_2020(laps)
+    if (race.year, race.round_number, race.session) == (2018, 2, RACE):
+        laps = restore_bahrain_2018(laps)
     if "Stint" in laps:
         laps = change_tyres_in_the_pits(laps)
     if (race.year, race.round_number, race.session) == (2018, 3, RACE):
         laps = stints_by_pit_exit(laps)
+    if race.session == RACE and (leaders := OFFICIAL_LEADERS.get((race.year, race.round_number))):
+        laps = lead_as_recorded(laps, leaders)
     counted = LAPS_COUNTED.get((race.year, race.round_number)) if race.session == RACE else None
     if counted is None and "Time" in laps:
         # The winner's last timed lap: a time limit or a red flag can end a race early.
@@ -466,6 +470,59 @@ def restore_austria_2020(laps: pd.DataFrame) -> pd.DataFrame:
         keys = pd.MultiIndex.from_frame(laps[["Driver", "LapNumber"]])
         laps = laps.assign(TrackStatus=flags.reindex(keys).fillna("1").to_numpy())
     return laps[~merged]
+
+
+# The saved timing of the 2018 Bahrain Grand Prix lacks one lap of five drivers: the lap it
+# happens at, and its official time in seconds, from Jolpica.
+BAHRAIN_2018_LOST = {
+    "BOT": (12, 96.126),
+    "HAM": (12, 95.866),
+    "RAI": (12, 96.165),
+    "STR": (11, 96.82),
+    "VET": (12, 96.179),
+}
+
+
+def restore_bahrain_2018(laps: pd.DataFrame) -> pd.DataFrame:
+    first = laps["Driver"].map({driver: lap for driver, (lap, _) in BAHRAIN_2018_LOST.items()})
+    seconds = laps["Driver"].map({driver: time for driver, (_, time) in BAHRAIN_2018_LOST.items()})
+    lost = pd.to_timedelta(seconds, unit="s")
+    # The missing lap starts where the lap before it ends.
+    before = laps["LapNumber"] == first - 1
+    missing = laps[before].assign(
+        LapNumber=first[before],
+        LapStartTime=laps["Time"][before],
+        Time=laps["Time"][before] + lost[before],
+        LapTimeSeconds=seconds[before],
+        LapTime=lost[before],
+        PitInTime=pd.NaT,
+        PitOutTime=pd.NaT,
+        IsPersonalBest=False,
+    )
+    after = laps["LapNumber"] >= first
+    shift = lost.where(after, pd.Timedelta(0))
+    # An untimed lap after the flag stands in for the missing one.
+    final = laps["LapNumber"] == laps.groupby("Driver")["LapNumber"].transform("max")
+    padding = first.notna() & final & laps["LapTimeSeconds"].isna()
+    shifted = laps.assign(
+        LapNumber=laps["LapNumber"] + after,
+        Time=laps["Time"] + shift,
+        LapStartTime=laps["LapStartTime"] + shift,
+    )[~padding]
+    return pd.concat([shifted, missing], ignore_index=True).sort_values(["Driver", "LapNumber"])
+
+
+# Where two cars crossed the line hundredths apart and the saved times put the wrong one ahead:
+# the official leader of those laps.
+OFFICIAL_LEADERS = {(2026, 21): {36: "RUS", 41: "VER", 44: "VER"}}
+
+
+def lead_as_recorded(laps: pd.DataFrame, leaders: dict[int, str]) -> pd.DataFrame:
+    times = laps["Time"].copy()
+    for lap, driver in leaders.items():
+        on_lap = laps["LapNumber"] == lap
+        times[on_lap & (laps["Driver"] == driver)] = times[on_lap].min() - pd.Timedelta("1ms")
+    return laps.assign(Time=times)
 
 
 # Streamlit Cloud reloads code after a push but keeps st.cache_data, so caches key on this.

@@ -471,3 +471,19 @@ def test_gap_to_leader_is_measured_at_each_lap_end():
 
 def test_format_seconds_carries_into_the_next_minute():
     assert analysis.format_seconds(119.9996) == "2:00.000"
+
+
+def test_a_car_that_stopped_short_gets_no_position_for_its_untimed_last_lap():
+    laps = pd.DataFrame(
+        {
+            "Driver": ["AAA", "AAA", "AAA", "BBB", "BBB"],
+            "LapNumber": [1.0, 2.0, 3.0, 1.0, 2.0],
+            "Time": pd.to_timedelta([91, 181, 271, 90, 150], unit="s"),
+            "LapTimeSeconds": [91.0, 90.0, 90.0, 90.0, np.nan],
+        }
+    )
+
+    positions = analysis.lap_positions(laps)
+
+    assert positions[positions["Position"] == 1]["LapNumber"].tolist() == [2.0, 3.0, 1.0]
+    assert len(positions) == 4
