@@ -4,6 +4,8 @@ A race analysis dashboard built on [FastF1](https://github.com/theOehrly/Fast-F1
 
 **[Open the live app](https://formula-analyst.streamlit.app/)**
 
+To ask strategy questions from Claude or another MCP client, use [formula-analyst-mcp](https://github.com/OhKazakh/formula-analyst-mcp).
+
 ![Race replay of the 2024 Italian Grand Prix](docs/replay.gif)
 
 ## Features
