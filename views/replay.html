@@ -26,7 +26,10 @@ button:hover { color: var(--text); }
 button.on { background: var(--red); border-color: var(--red); color: #FFFFFF; }
 button:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .play { width: 36px; padding: 0; background: var(--red); border-color: var(--red); color: #FFFFFF; }
-.play svg { display: block; margin: auto; }
+.play { display: grid; place-items: center; }
+/* Both icons stay in place and fade into each other. */
+.play svg { grid-area: 1 / 1; transition: opacity 0.15s ease-out, transform 0.15s ease-out; }
+.play:not(.playing) .pause, .play.playing .start { opacity: 0; transform: scale(0.6); }
 input[type=range] { flex: 1; min-width: 140px; accent-color: var(--red); }
 .clock { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 64px; text-align: right; }
 .tower {
@@ -37,7 +40,7 @@ input[type=range] { flex: 1; min-width: 140px; accent-color: var(--red); }
 .lap { font-weight: 700; font-size: 15px; }
 .lap span { color: var(--muted); font-weight: 400; }
 .mode { display: flex; gap: 2px; }
-.mode button { height: 22px; padding: 0 8px; font-size: 11px; }
+.mode button { height: 26px; padding: 0 8px; font-size: 11px; }
 .rows { overflow-y: auto; }
 .row {
   display: grid; grid-template-columns: 20px 4px 1fr auto 18px; align-items: center; gap: 7px;
@@ -58,6 +61,14 @@ input[type=range] { flex: 1; min-width: 140px; accent-color: var(--red); }
   .stage { flex: none; height: 380px; }
   .tower { width: auto; flex: 1; min-height: 0; }
 }
+@media (hover: none) {
+  button { height: 44px; }
+  .play { width: 44px; }
+  .mode button { height: 36px; padding: 0 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .play svg { transition: none; }
+}
 </style>
 </head>
 <body>
@@ -65,7 +76,10 @@ input[type=range] { flex: 1; min-width: 140px; accent-color: var(--red); }
   <div class="stage">
     <canvas id="map" role="img" aria-label="Track map with every car's position"></canvas>
     <div class="controls">
-      <button class="play" id="play" aria-label="Play"></button>
+      <button class="play" id="play" aria-label="Play">
+        <svg class="start" width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><path d="M1 1l10 6-10 6z" fill="currentColor"/></svg>
+        <svg class="pause" width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><path d="M1 1h3.5v12H1zM7.5 1H11v12H7.5z" fill="currentColor"/></svg>
+      </button>
       <div class="speeds" id="speeds" role="group" aria-label="Playback speed"></div>
       <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Race time">
       <span class="clock" id="clock"></span>
@@ -87,8 +101,6 @@ const DATA = /*DATA*/;
 const SPEEDS = [["0.5×", 30], ["1×", 60], ["2×", 120], ["4×", 240], ["Real time", 1]];
 const LETTERS = {SOFT: "S", MEDIUM: "M", HARD: "H", INTERMEDIATE: "I", WET: "W", HYPERSOFT: "HS",
   ULTRASOFT: "US", SUPERSOFT: "SS", SUPERHARD: "SH"};
-const PLAY = '<svg width="12" height="14" viewBox="0 0 12 14"><path d="M1 1l10 6-10 6z" fill="currentColor"/></svg>';
-const PAUSE = '<svg width="12" height="14" viewBox="0 0 12 14"><path d="M1 1h3.5v12H1zM7.5 1H11v12H7.5z" fill="currentColor"/></svg>';
 
 // Follow the app's theme, read from the page around this frame, or the system's if that fails.
 function pageIsDark() {
@@ -289,7 +301,7 @@ function setPlaying(value) {
   playing = value;
   if (playing && time >= DATA.end) time = 0;
   last = null;
-  play.innerHTML = playing ? PAUSE : PLAY;
+  play.classList.toggle("playing", playing);
   play.setAttribute("aria-label", playing ? "Pause" : "Play");
 }
 play.addEventListener("click", () => setPlaying(!playing));

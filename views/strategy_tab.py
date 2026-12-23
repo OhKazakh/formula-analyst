@@ -75,6 +75,8 @@ def pit_stops_section(race: races.Race) -> None:
     )
 
 
+# The sections with their own controls rerun alone, so moving a slider answers quickly.
+@st.fragment
 def rejoin_section(race: races.Race) -> None:
     st.header("Where would a stop have put them?")
     stops = strategy.pit_stops(race.laps)
@@ -118,6 +120,7 @@ def rejoin_section(race: races.Race) -> None:
     )
 
 
+@st.fragment
 def wear_rates(race: races.Race, clean: pd.DataFrame) -> None:
     st.header("How fast did the tyres degrade?")
     left, right = st.columns(2)
@@ -228,6 +231,7 @@ def describe(plan: strategy.Plan) -> str:
     return f"a {stops}, {tyres_used}, stopping on lap {laps}"
 
 
+@st.fragment
 def simulator_section(race: races.Race, bundle_version: str) -> None:
     st.header("What would the fastest strategy have been?")
     if race.session != races.RACE:

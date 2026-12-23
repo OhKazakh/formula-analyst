@@ -34,6 +34,24 @@ GLOBAL_STYLE = """<style>
   [class*="st-key-heatmap-"] { overflow-x: auto; }
   [class*="st-key-heatmap-"] > * { min-width: 800px; }
 }
+/* The cross on a chosen driver is only 15 by 7 px, so its tap area is made bigger. */
+[data-tag] button { position: relative; }
+[data-tag] button::after { content: ""; position: absolute; inset: -12px -6px -12px -5px; }
+/* On a phone the sidebar opens over the page, so the page behind it is dimmed and can't be
+   tapped by accident: a tap there only closes the sidebar. */
+@media (max-width: 768px) {
+  [data-testid="stSidebar"] { transition: transform 0.3s, box-shadow 0.3s !important; }
+  [data-testid="stSidebar"][aria-expanded="true"] {
+    box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.55) !important;
+  }
+  [data-testid="stSidebar"][aria-expanded="true"] ~ * { pointer-events: none; }
+  [data-testid="stSidebarContent"] { overscroll-behavior: contain; }
+  [data-testid="stSidebarCollapseButton"], [data-testid="stSidebarCollapseButton"] button,
+  [data-testid="stExpandSidebarButton"] { min-width: 44px; min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-testid="stSidebar"], [data-testid="stTab"] { transition: none !important; }
+}
 /* On touch screens Plotly's drag layer swallows swipes, so the page can't be scrolled from a
    chart, and the table toolbar is always shown, on top of whatever is above the table. */
 @media (hover: none) {

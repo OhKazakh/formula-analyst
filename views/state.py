@@ -84,7 +84,11 @@ def favourite() -> str | None:
 
 
 def _store_favourite() -> None:
-    st.session_state[FAVOURITE] = st.session_state[FAVOURITE_PICKER]
+    chosen = st.session_state[FAVOURITE] = st.session_state[FAVOURITE_PICKER]
+    st.toast(
+        f"{chosen} saved as your favourite" if chosen else "Favourite driver cleared",
+        icon=":material/check:",
+    )
 
 
 def _save_favourite() -> None:

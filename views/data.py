@@ -11,6 +11,7 @@ from src import (
     seasons,
     teammates,
     trivia,
+    what_if,
 )
 
 
@@ -71,6 +72,17 @@ def season(year: int, bundle_version: str) -> seasons.Season:
 @st.cache_data(show_spinner=False, max_entries=8)
 def season_qualifying(year: int, bundle_version: str) -> pd.DataFrame:
     return teammates.season_qualifying(year)
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def what_if_inputs(
+    year: int, event: str, session: str, bundle_version: str, _race: races.Race
+) -> tuple[str | None, dict[str, list[what_if.Stop]], what_if.Model | None]:
+    """Why the race gets no what-if, or each driver's stops that can move and the fitted model."""
+    if reason := what_if.refusal(_race):
+        return reason, {}, None
+    movable = {driver: what_if.movable_stops(_race.laps, driver) for driver in _race.drivers}
+    return None, movable, what_if.fit(what_if.clean_laps(_race.laps))
 
 
 @st.cache_data(show_spinner=False)

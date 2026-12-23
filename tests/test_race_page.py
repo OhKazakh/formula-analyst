@@ -65,3 +65,19 @@ def test_opens_on_the_last_season_raced_while_the_new_one_has_only_practice(monk
 
     assert not app.exception
     assert app.sidebar.selectbox(key="race_season").value == 2026
+
+
+def test_choosing_a_favourite_driver_is_confirmed():
+    def page():
+        from views import state
+
+        state.pick_favourite(["VER", "NOR"])
+
+    app = AppTest.from_function(page).run()
+    assert not app.toast
+
+    app.sidebar.selectbox[0].select("VER").run()
+    assert [toast.value for toast in app.toast] == ["VER saved as your favourite"]
+
+    app.sidebar.selectbox[0].select("").run()
+    assert [toast.value for toast in app.toast] == ["Favourite driver cleared"]
