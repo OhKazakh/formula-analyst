@@ -356,8 +356,8 @@ def outlook_table(race: TitleRace, colors: dict[str, str]) -> pd.DataFrame:
     return pd.DataFrame(columns)
 
 
-# Pixel widths keep the whole table, explanation included, on a 1440-pixel laptop screen with
-# the sidebar open; the explanation gets whatever the other columns leave.
+# Pixel widths keep the whole table, explanation included, on a laptop screen;
+# the explanation gets whatever the other columns leave.
 TABLE_WIDTH = 980
 WIDTHS = {
     "Pos": 40,
@@ -563,7 +563,8 @@ def render() -> None:
         return next(raced, 0)
 
     picker = "championship_season"
-    year = st.sidebar.selectbox("Season", years, index=initial(picker, choose_year), key=picker)
+    row = st.container(horizontal=True)
+    year = row.selectbox("Season", years, index=initial(picker, choose_year), key=picker, width=120)
     season: seasons.Season = data.season(year, bundle_version)
     rounds = season.completed_rounds
     st.title(f"{year} Championship")
@@ -592,7 +593,7 @@ def render() -> None:
     )
     remember(year, after)
     drivers = championship.standings(season.results, after)["Driver"].tolist()
-    liked = pick_favourite(drivers)
+    liked = pick_favourite(row, drivers)
     colors = championship.team_colors(season.results, season.driver_styles)
     recap.download_button(season, after, colors)
 

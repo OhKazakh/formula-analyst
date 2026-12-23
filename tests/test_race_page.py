@@ -1,3 +1,5 @@
+import base64
+
 import pandas as pd
 from streamlit.testing.v1 import AppTest
 
@@ -57,27 +59,72 @@ def test_opens_on_the_last_season_raced_while_the_new_one_has_only_practice(monk
     monkeypatch.setattr(data, "bundled_seasons", lambda version: [])
 
     def page():
+        import streamlit as st
+
         from views import race
 
-        race.sidebar("")
+        race.controls(st, "")
 
     app = AppTest.from_function(page, default_timeout=60).run()
 
     assert not app.exception
-    assert app.sidebar.selectbox(key="race_season").value == 2026
+    assert app.selectbox(key="race_season").value == 2026
 
 
 def test_choosing_a_favourite_driver_is_confirmed():
     def page():
+        import streamlit as st
+
         from views import state
 
-        state.pick_favourite(["VER", "NOR"])
+        state.pick_favourite(st, ["VER", "NOR"])
 
     app = AppTest.from_function(page).run()
     assert not app.toast
 
-    app.sidebar.selectbox[0].select("VER").run()
+    app.selectbox[0].select("VER").run()
     assert [toast.value for toast in app.toast] == ["VER saved as your favourite"]
 
-    app.sidebar.selectbox[0].select("").run()
+    app.selectbox[0].select("").run()
     assert [toast.value for toast in app.toast] == ["Favourite driver cleared"]
+
+
+def test_the_header_circuit_points_north_and_closes_its_lap():
+    track = pd.DataFrame({"X": [0, 900, 900], "Y": [0, 0, 450]})
+
+    image = race.track_image(track, "#15151E")
+
+    svg = base64.b64decode(image.split(",", 1)[1]).decode()
+    assert 'd="M0 0L900 0L900 -450Z"' in svg
+    assert 'viewBox="-20 -470 940 490"' in svg
+
+
+def test_changing_season_stays_at_the_same_grand_prix(monkeypatch):
+    saved = pd.DataFrame(
+        [
+            (2025, 1, "Monaco Grand Prix"),
+            (2025, 2, "Abu Dhabi Grand Prix"),
+            (2026, 1, "Bahrain Grand Prix"),
+            (2026, 2, "Monaco Grand Prix"),
+            (2026, 3, "Abu Dhabi Grand Prix"),
+        ],
+        columns=["Year", "Round", "EventName"],
+    ).assign(Session="Race")
+    monkeypatch.setattr(data, "bundled_sessions", lambda version: saved)
+    monkeypatch.setattr(data, "bundled_seasons", lambda version: [])
+
+    def page():
+        import streamlit as st
+
+        from views import race
+
+        st.text(" ".join(map(str, race.controls(st, ""))))
+
+    app = AppTest.from_function(page, default_timeout=60)
+    app.query_params["race"] = "monaco-grand-prix"
+    app.run()
+    assert not app.exception
+    assert app.text[0].value == "2026 Monaco Grand Prix Race"
+
+    app.selectbox(key="race_season").set_value(2025).run()
+    assert app.text[0].value == "2025 Monaco Grand Prix Race"

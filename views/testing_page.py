@@ -51,7 +51,7 @@ def render() -> None:
             days.groupby("Meeting"), key=lambda pair: pair[1]["Date"].max(), reverse=True
         )
     }
-    meeting = st.sidebar.selectbox("Test", list(tests), format_func=tests.get)
+    meeting = st.selectbox("Test", list(tests), format_func=tests.get, width=320)
     test = days[days["Meeting"] == meeting]
     st.caption(tests[meeting])
 

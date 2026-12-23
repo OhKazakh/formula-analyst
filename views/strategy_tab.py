@@ -21,7 +21,7 @@ def with_badges(table: pd.DataFrame, colors: dict[str, str]) -> pd.DataFrame:
 
 
 def tyre_strategy(race: races.Race) -> None:
-    st.header("What tyre strategy did everyone run?")
+    st.header("Tyre strategy")
     stints = analysis.stint_summary(race.laps)
     show(analysis.strategy_figure(stints, race.drivers, race.compound_colors))
     with st.expander("Stint table"):
@@ -36,7 +36,7 @@ def tyre_strategy(race: races.Race) -> None:
 
 
 def pit_stops_section(race: races.Race) -> None:
-    st.header("How long did the pit stops take?")
+    st.header("Pit stops")
     stops = strategy.pit_stops(race.laps)
     if stops.empty:
         st.info("No pit stops were recorded in this session.")
@@ -78,7 +78,6 @@ def pit_stops_section(race: races.Race) -> None:
 # The sections with their own controls rerun alone, so moving a slider answers quickly.
 @st.fragment
 def rejoin_section(race: races.Race) -> None:
-    st.header("Where would a stop have put them?")
     stops = strategy.pit_stops(race.laps)
     if strategy.pit_loss(stops) is None or race.total_laps < 3:
         st.info("This session has no pit stops to measure a pit loss from.")
@@ -122,7 +121,6 @@ def rejoin_section(race: races.Race) -> None:
 
 @st.fragment
 def wear_rates(race: races.Race, clean: pd.DataFrame) -> None:
-    st.header("How fast did the tyres degrade?")
     left, right = st.columns(2)
     min_laps = left.slider("Minimum laps per stint", 3, 20, 8, key=race_key(race, "min_laps"))
     fuel_effect = right.slider(
@@ -193,7 +191,6 @@ def race_curves(race: races.Race, bundle_version: str) -> pd.DataFrame:
 
 
 def tyre_model(race: races.Race, bundle_version: str) -> None:
-    st.header("What would a model trained on other races expect?")
     if race.year < degradation.FIRST_SEASON:
         st.info(
             "The tyre model covers 2019 onwards, when every race used tyres named soft, "
@@ -233,7 +230,6 @@ def describe(plan: strategy.Plan) -> str:
 
 @st.fragment
 def simulator_section(race: races.Race, bundle_version: str) -> None:
-    st.header("What would the fastest strategy have been?")
     if race.session != races.RACE:
         st.info("Sprints are run without a pit stop, so there's no strategy to compare.")
         return
@@ -304,15 +300,14 @@ def simulator_section(race: races.Race, bundle_version: str) -> None:
 
 def strategy_tab(race: races.Race, clean: pd.DataFrame, bundle_version: str) -> None:
     tyre_strategy(race)
-    st.divider()
     pit_stops_section(race)
-    st.divider()
-    rejoin_section(race)
-    st.divider()
-    what_if_section(race, bundle_version)
-    st.divider()
-    wear_rates(race, clean)
-    st.divider()
-    tyre_model(race, bundle_version)
-    st.divider()
-    simulator_section(race, bundle_version)
+    with st.expander("Where would a stop have put them?"):
+        rejoin_section(race)
+    with st.expander("What if they'd pitted on another lap?"):
+        what_if_section(race, bundle_version)
+    with st.expander("Tyre wear"):
+        wear_rates(race, clean)
+    with st.expander("Tyre wear against other races"):
+        tyre_model(race, bundle_version)
+    with st.expander("Fastest possible strategy"):
+        simulator_section(race, bundle_version)

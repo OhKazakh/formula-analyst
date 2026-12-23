@@ -14,12 +14,15 @@ TEXT = "#15151E"
 MUTED = "#63636B"
 RULE = "#E0DEDC"
 FONTS = races.ROOT / "static" / "fonts"
+WEIGHTS = {"Regular": 400, "SemiBold": 600, "Bold": 700}
 
 
 def _font(size: int, weight: str) -> ImageFont.FreeTypeFont:
     try:
-        return ImageFont.truetype(FONTS / f"TitilliumWeb-{weight}.woff2", size)
-    except OSError:  # a FreeType built without WOFF2 support
+        font = ImageFont.truetype(FONTS / "Archivo.woff", size)
+        font.set_variation_by_axes([WEIGHTS[weight]])
+        return font
+    except (OSError, NotImplementedError):  # a FreeType built without WOFF or variable fonts
         return ImageFont.load_default(size)
 
 

@@ -1,17 +1,20 @@
+import base64
 import html
 
 import pandas as pd
 import streamlit as st
+from streamlit.delta_generator import DeltaGenerator
 
 from src import analysis, races, seasons, sessions
 from src.charts import FALLBACK_COLOR
-from views import data, logos, summary_image, theme
+from views import data, logos, summary_image
 from views.conditions_tab import conditions_tab
 from views.links import requested, requested_int
 from views.loading import loading
 from views.long_runs_tab import long_runs_tab
 from views.overview_tab import overview_tab
 from views.pace_tab import pace_tab, practice_pace_tab
+from views.race_ruler import pick_race
 from views.replay_tab import replay_tab
 from views.results_tab import practice_tab, qualifying_tab
 from views.sectors_tab import sectors_tab
@@ -36,29 +39,52 @@ TABS = {
     "practice": ["Results", "Long runs", "Pace", "Sectors", "Conditions"],
 }
 SESSION_CHOICE = "session_choice"
-HEADER_STYLE = f"""<style>
-.race-podium {{ display: flex; flex-wrap: wrap; gap: 12px; }}
-.race-place {{
-  flex: 1 1 180px; border-left: 4px solid; border-radius: 0 10px 10px 0;
-  background: {theme.SURFACE}; padding: 8px 14px;
-}}
-.race-place .position {{ font-size: 13px; font-weight: 600; color: {theme.SECONDARY_TEXT}; }}
-.race-place .name {{ font-size: 18px; font-weight: 600; }}
-.race-place .team {{ font-size: 14px; color: {theme.SECONDARY_TEXT}; }}
-.race-place .team img {{ width: 20px; height: 20px; vertical-align: -5px; margin-right: 6px; }}
-.race-facts {{
-  display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 12px;
-  font-size: 15px; font-variant-numeric: tabular-nums;
-}}
-.race-facts .label {{ color: {theme.SECONDARY_TEXT}; }}
-@media (max-width: 640px) {{
-  .race-podium {{ gap: 6px; }}
-  .race-place {{
-    flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline;
-    column-gap: 10px; padding: 6px 12px;
-  }}
-  .race-place .name {{ font-size: 16px; }}
-}}
+EVENT_CHOICE = "event_choice"
+HEADER_STYLE = """<style>
+.race-hero-frame { container-type: inline-size; }
+.race-hero {
+  display: grid; grid-template-columns: minmax(0, 1fr) 44%; column-gap: 24px;
+  grid-template-areas: "title track" "winner track" "chasers track" "facts facts";
+  background: var(--team); color: var(--ink); border-radius: 16px; padding: 28px 32px;
+}
+.race-hero .title { grid-area: title; }
+.race-hero h1 { font-size: 28px; line-height: 1.15; padding: 0; margin: 0; color: inherit; }
+.race-hero .details { font-size: 15px; margin-top: 4px; }
+.race-hero .track { grid-area: track; width: 100%; height: 100%; min-height: 0; contain: size; }
+.race-hero .winner { grid-area: winner; margin-top: 28px; }
+.race-hero .winner .name {
+  font-size: clamp(44px, 9cqi, 84px); font-weight: 700; line-height: 0.95;
+  letter-spacing: -0.02em; margin: 4px 0 10px;
+}
+.race-hero .position { font-weight: 700; }
+.race-hero .team { font-size: 15px; }
+.race-hero .team img {
+  width: 20px; height: 20px; vertical-align: -5px; margin-right: 6px;
+  border-radius: 5px; box-shadow: 0 0 0 1.5px var(--ink);
+}
+.race-hero .chasers {
+  grid-area: chasers; display: flex; flex-wrap: wrap; gap: 12px 36px; margin-top: 22px;
+}
+.race-hero .chasers .name { font-size: 20px; font-weight: 600; }
+.race-hero .facts {
+  grid-area: facts; display: flex; flex-wrap: wrap; gap: 12px 40px;
+  border-top: 2px solid; margin-top: 24px; padding-top: 14px;
+}
+.race-hero .value {
+  font-size: 32px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums;
+}
+.race-hero .label { font-size: 14px; }
+@container (max-width: 640px) {
+  .race-hero {
+    grid-template-columns: minmax(0, 1fr); padding: 20px;
+    grid-template-areas: "title" "track" "winner" "chasers" "facts";
+  }
+  .race-hero h1 { font-size: 24px; }
+  .race-hero .track { height: 170px; margin-top: 16px; }
+  .race-hero .winner { margin-top: 16px; }
+  .race-hero .facts { gap: 12px 28px; }
+  .race-hero .value { font-size: 26px; }
+}
 </style>"""
 COUNTRY_CODES = {
     "Abu Dhabi": "AE",
@@ -117,6 +143,18 @@ def event_countries(year: int, bundle_version: str) -> dict[str, str]:
     return {}
 
 
+def winner_colors(year: int, bundle_version: str) -> dict[int, str]:
+    season = bundled_season(year, bundle_version)
+    if season is None:
+        return {}
+    results = season.results
+    won = results[(results["Session"] == races.RACE) & (results["Position"] == 1)]
+    return {
+        int(row.Round): season.driver_styles.get(row.Driver, {}).get("color", FALLBACK_COLOR)
+        for row in won.itertuples()
+    }
+
+
 def session_kind(session: str) -> str:
     if session in races.RACES:
         return "race"
@@ -130,7 +168,7 @@ def event_sessions(year: int, event: str, bundle_version: str) -> list[str]:
 
 
 # The choice carries over to the next Grand Prix when it has the same session.
-def pick_session(year: int, event: str, names: list[str]) -> str:
+def pick_session(row: DeltaGenerator, year: int, event: str, names: list[str]) -> str:
     def choose() -> int:
         wanted = st.session_state.get(SESSION_CHOICE)
         if wanted is None:
@@ -139,15 +177,15 @@ def pick_session(year: int, event: str, names: list[str]) -> str:
         return names.index(wanted if wanted in names else fallback)
 
     key = f"session:{year}:{event}"
-    choice = st.sidebar.selectbox("Session", names, index=initial(key, choose), key=key)
+    choice = row.selectbox("Session", names, index=initial(key, choose), key=key, width=200)
     st.session_state[SESSION_CHOICE] = choice
     return choice
 
 
-def sidebar(bundle_version: str) -> tuple[int, str, str]:
+def controls(row: DeltaGenerator, bundle_version: str) -> tuple[int, str, str]:
     bundled = data.bundled_sessions(bundle_version)
     if bundled.empty:
-        st.sidebar.error("No race data is available.")
+        st.error("No race data is available.")
         st.stop()
     years = sorted(set(bundled["Year"]), reverse=True)
 
@@ -159,30 +197,38 @@ def sidebar(bundle_version: str) -> tuple[int, str, str]:
         raced = set(bundled.loc[bundled["Session"] == races.RACE, "Year"])
         return next((index for index, year in enumerate(years) if year in raced), 0)
 
-    year = st.sidebar.selectbox(
-        "Season", years, index=initial("race_season", choose_year), key="race_season"
+    year = row.selectbox(
+        "Season", years, index=initial("race_season", choose_year), key="race_season", width=120
     )
 
-    events = bundled.loc[bundled["Year"] == year, "EventName"].unique().tolist()
+    season = bundled[bundled["Year"] == year].drop_duplicates("EventName")
+    events = season["EventName"].tolist()
     countries = event_countries(year, bundle_version)
+    colors = winner_colors(year, bundle_version)
 
-    def choose_event() -> int:
-        # The round picked on the championship page wins over the link the visit started from.
-        chosen = bundled[(bundled["Year"] == year) & (bundled["Round"] == remembered_round(year))]
-        remembered_event = next(iter(chosen["EventName"]), None)
+    def choose_event() -> str:
+        # The round picked on the championship page wins over the race open in another season,
+        # and that over the link the visit started from.
+        chosen = season.loc[season["Round"] == remembered_round(year), "EventName"]
         requested_event = {races.slugify(name): name for name in events}.get(requested("race"))
-        wanted = remembered_event if remembered_event in events else requested_event
-        return events.index(wanted or latest_race(year, bundled, events))
+        wanted = [next(iter(chosen), None), st.session_state.get(EVENT_CHOICE), requested_event]
+        return next(
+            (event for event in wanted if event in events), latest_race(year, bundled, events)
+        )
 
-    default = initial("race_event", choose_event, context=year)
-    event = st.sidebar.selectbox(
-        "Grand Prix",
-        events,
-        index=default,
-        key="race_event",
-        format_func=lambda name: f"{flag(countries.get(name))} {name}".strip(),
-    )
-    return year, event, pick_session(year, event, event_sessions(year, event, bundle_version))
+    stops = [
+        {
+            "round": str(row.Round),
+            "event": row.EventName,
+            "label": f"{flag(countries.get(row.EventName))}\u2002{row.EventName}".strip(),
+            "color": colors.get(row.Round, FALLBACK_COLOR),
+        }
+        for row in season.itertuples()
+    ]
+    event = pick_race(year, stops, choose_event)
+    st.session_state[EVENT_CHOICE] = event
+    names = event_sessions(year, event, bundle_version)
+    return year, event, pick_session(row, year, event, names)
 
 
 def podium(race: races.Race, season: seasons.Season | None) -> list[tuple[str, str, str]]:
@@ -203,57 +249,86 @@ def podium(race: races.Race, season: seasons.Season | None) -> list[tuple[str, s
     return [(driver, *people.get(driver, (driver, str(teams.get(driver, ""))))) for driver in order]
 
 
-def lap_fact(label: str, driver: str, seconds: float) -> str:
-    return (
-        f'<span class="label">{label}</span> <b>{html.escape(driver)}</b> '
-        f"{analysis.format_seconds(seconds)}"
-    )
+# Each fact is a value to show large and the words that explain it.
+Fact = tuple[str, str]
 
 
-def qualifying_facts(race: races.Race) -> list[str]:
+def count_fact(count: int, noun: str) -> Fact:
+    value, label = plural(count, noun).split(" ", 1)
+    return value, label
+
+
+def red_flag_fact(race: races.Race) -> Fact:
+    return ("Red flag", "in this session") if sessions.red_flags(race.laps) else ("0", "red flags")
+
+
+def qualifying_facts(race: races.Race) -> list[Fact]:
     results = sessions.qualifying_results(race.laps, race.order, race.session)
     facts = []
     if not results.empty and pd.notna(results["Best"].iloc[0]):
-        facts.append(lap_fact("Pole", results["Driver"].iloc[0], results["Best"].iloc[0]))
+        best = analysis.format_seconds(results["Best"].iloc[0])
+        facts.append((best, f"Pole, {results['Driver'].iloc[0]}"))
     deleted = int(race.laps["Deleted"].sum()) if "Deleted" in race.laps else 0
     if deleted:
-        facts.append(f"{plural(deleted, 'lap')} deleted")
-    facts.append("Red flag" if sessions.red_flags(race.laps) else "No red flag")
+        value, label = count_fact(deleted, "lap")
+        facts.append((value, f"{label} deleted"))
+    facts.append(red_flag_fact(race))
     return facts
 
 
-def practice_facts(race: races.Race) -> list[str]:
+def practice_facts(race: races.Race) -> list[Fact]:
     results = sessions.practice_results(race.laps)
     facts = []
     if not results.empty:
-        facts.append(lap_fact("Fastest", results["Driver"].iloc[0], results["Best"].iloc[0]))
-    facts.append(f"{plural(len(race.laps), 'lap')} run")
-    facts.append("Red flag" if sessions.red_flags(race.laps) else "No red flag")
+        best = analysis.format_seconds(results["Best"].iloc[0])
+        facts.append((best, f"Fastest, {results['Driver'].iloc[0]}"))
+    value, label = count_fact(len(race.laps), "lap")
+    facts.append((value, f"{label} run"))
+    facts.append(red_flag_fact(race))
     return facts
 
 
-def race_facts(summary: analysis.RaceSummary) -> list[str]:
+def race_facts(summary: analysis.RaceSummary) -> list[Fact]:
     facts = []
     if summary.fastest is not None:
         fastest = summary.fastest
-        facts.append(
-            f'<span class="label">Fastest lap</span> <b>{html.escape(fastest.driver)}</b> '
-            f"{analysis.format_lap_time(fastest.time)} on lap {fastest.lap}"
-        )
-    facts.append(plural(summary.pit_stops, "pit stop"))
+        label = f"Fastest lap, {fastest.driver} on lap {fastest.lap}"
+        facts.append((analysis.format_lap_time(fastest.time), label))
+    facts.append(count_fact(summary.pit_stops, "pit stop"))
     if summary.red_flag:
-        facts.append("Red flag")
+        facts.append(("Red flag", "in this race"))
     if summary.safety_car_laps:
-        facts.append(f"Safety car for {plural(summary.safety_car_laps, 'lap')}")
+        value, label = count_fact(summary.safety_car_laps, "lap")
+        facts.append((value, f"{label} under the safety car"))
     if summary.virtual_safety_car_laps:
-        facts.append(f"Virtual safety car for {plural(summary.virtual_safety_car_laps, 'lap')}")
+        value, label = count_fact(summary.virtual_safety_car_laps, "lap")
+        facts.append((value, f"{label} under the virtual safety car"))
     if not (summary.red_flag or summary.safety_car_laps or summary.virtual_safety_car_laps):
-        facts.append("No safety car")
+        facts.append(("0", "safety cars"))
     return facts
 
 
-def header(race: races.Race, facts: list[str], season: seasons.Season | None) -> None:
-    st.title(f"{race.year} {race.event}")
+# As an image, the circuit keeps its animation styles out of the page.
+def track_image(track: pd.DataFrame, color: str) -> str:
+    x, y = track["X"], -track["Y"]
+    width, height = x.max() - x.min(), y.max() - y.min()
+    stroke = max(width, height) / 45
+    box = f"{x.min() - stroke:.0f} {y.min() - stroke:.0f} "
+    box += f"{width + 2 * stroke:.0f} {height + 2 * stroke:.0f}"
+    points = "L".join(f"{px:.0f} {py:.0f}" for px, py in zip(x, y, strict=True))
+    path = f'<path d="M{points}Z" pathLength="1"'
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{box}" fill="none" stroke="{color}" '
+        f'stroke-width="{stroke:.0f}" stroke-linejoin="round"><style>'
+        "@media (prefers-reduced-motion: no-preference) {"
+        ".lap { stroke-dasharray: 1; animation: lap 2.4s ease-in-out both; } }"
+        "@keyframes lap { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }"
+        f'</style>{path} opacity="0.25"/>{path} class="lap"/></svg>'
+    )
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+
+
+def header(race: races.Race, facts: list[Fact], season: seasons.Season | None) -> None:
     details = [f"Round {race.round_number}"]
     if season is not None:
         details[0] += f" of {int(season.schedule['Round'].max())}"
@@ -265,23 +340,36 @@ def header(race: races.Race, facts: list[str], season: seasons.Season | None) ->
             details.append(f"{when.iloc[0].day} {when.iloc[0]:%B %Y}")
     if race.session in races.RACES:
         details.append(plural(race.total_laps, "lap"))
-    st.caption(" · ".join(details))
 
-    places = []
+    places, colors = [], []
     for position, (driver, name, team) in enumerate(podium(race, season), start=1):
         color = race.driver_styles.get(driver, {}).get("color", FALLBACK_COLOR)
+        colors.append(color)
         places.append(
-            f'<div class="race-place" style="border-left-color:{color}">'
+            f'<div class="{"winner" if position == 1 else "place"}">'
             f'<div class="position">P{position}</div>'
             f'<div class="name">{html.escape(name)}</div>'
             f'<div class="team"><img src="{logos.badge(team, color)}" alt="">'
             f"{html.escape(team)}</div>"
             "</div>"
         )
-    facts = "".join(f"<span>{fact}</span>" for fact in facts)
+    fill, ink = logos.tile(colors[0] if colors else FALLBACK_COLOR)
+    track = ""
+    if not race.track.empty:
+        track = f'<img class="track" src="{track_image(race.track, ink)}" alt="Circuit map">'
+    figures = "".join(
+        f'<div><div class="value">{html.escape(value)}</div>'
+        f'<div class="label">{html.escape(label)}</div></div>'
+        for value, label in facts
+    )
     st.html(
-        f'{HEADER_STYLE}<div class="race-podium">{"".join(places)}</div>'
-        f'<div class="race-facts">{facts}</div>'
+        f'{HEADER_STYLE}<div class="race-hero-frame">'
+        f'<div class="race-hero" style="--team:{fill};--ink:{ink}">'
+        f'<div class="title"><h1>{html.escape(f"{race.year} {race.event}")}</h1>'
+        f'<div class="details">{html.escape(" · ".join(details))}</div></div>'
+        f"{track}{''.join(places[:1])}"
+        f'<div class="chasers">{"".join(places[1:])}</div>'
+        f'<div class="facts">{figures}</div></div></div>'
     )
 
 
@@ -308,7 +396,8 @@ def requested_tab(labels: list[str]) -> str | None:
 def render() -> None:
     keep_widget_state()
     bundle_version = data.bundle_version()
-    year, event, session = sidebar(bundle_version)
+    row = st.container(horizontal=True)
+    year, event, session = controls(row, bundle_version)
     title = event if session == races.RACE else f"{event} {session.lower()}"
 
     with loading(
@@ -329,7 +418,7 @@ def render() -> None:
             st.stop()
 
     remember(year, race.round_number)
-    favourite = pick_favourite(race.drivers)
+    favourite = pick_favourite(row, race.drivers)
     season = bundled_season(year, bundle_version)
     kind = session_kind(session)
     summary = analysis.race_summary(race.laps, race.order[0] if race.order else "")

@@ -23,8 +23,8 @@ GANTRY = "light-dark(#15151E, #303037)"
 TIP_SHARE = 0.2
 
 TIPS = [
-    "Tip: pick a favourite driver in the sidebar to pick them out in every chart and table.",
-    "Tip: the Replay tab plays the race at up to 4x speed, or in real time.",
+    "Tip: pick a favourite driver beside Season to pick them out in every chart and table.",
+    "Tip: the Replay tab plays the race in real time or up to 60x faster.",
     "Tip: the Predictions page checks every race forecast against the result.",
     "Tip: the Teammates view on the Championship page shows who beat whom.",
 ]

@@ -1,6 +1,9 @@
-name: Publish model answers
+name: Publish front page and model answers
 
 on:
+  push:
+    branches: [main]
+    paths: [front/**]
   schedule:
     # From Saturday, so the prediction is out between qualifying and the race.
     - cron: "50 */4 * * 6,0"
@@ -35,6 +38,7 @@ jobs:
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements.txt
       - run: python -m scripts.export_api
+      - run: cp -R front/. static/fonts site/
       # Only site/ is published, never data/.
       - uses: actions/upload-pages-artifact@v5
         with:

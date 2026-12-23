@@ -101,7 +101,6 @@ def assumptions(model: what_if.Model, stop: what_if.Stop) -> str:
 
 @st.fragment
 def what_if_section(race: races.Race, bundle_version: str) -> None:
-    st.header("What if they'd pitted on another lap?")
     reason, movable, model = data.what_if_inputs(
         race.year, race.event, race.session, bundle_version, race
     )

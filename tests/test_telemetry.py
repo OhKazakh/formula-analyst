@@ -71,7 +71,13 @@ def test_telemetry_figure_rows_follow_the_available_channels():
         {"AAA": trace()[["Distance", "Speed"]]}, styles, CORNERS
     )
 
-    assert len([key for key in both.layout if key.startswith("yaxis")]) == 7
+    opened = telemetry.telemetry_figure(
+        {"AAA": trace().assign(DRS=True), "BBB": trace(170)}, styles, CORNERS
+    )
+
+    # The DRS row is left out when nobody opened it.
+    assert len([key for key in both.layout if key.startswith("yaxis")]) == 6
+    assert len([key for key in opened.layout if key.startswith("yaxis")]) == 7
     assert len([key for key in speed_only.layout if key.startswith("yaxis")]) == 1
 
 

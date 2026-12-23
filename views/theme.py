@@ -12,7 +12,7 @@ SECONDARY_TEXT = "light-dark(#606066, #AAAAAA)"
 # red is 4.8:1, where red text on carbon was too faint. Slider values keep the text colour.
 GLOBAL_STYLE = """<style>
 [data-testid="stSliderThumbValue"] { color: inherit; }
-[data-testid="stTabs"] [role="tablist"] { gap: 8px; flex-wrap: wrap; padding-bottom: 6px; }
+[data-testid="stTabs"] [role="tablist"] { gap: 8px; flex-wrap: wrap; padding: 6px; margin: 0 -6px; }
 [data-testid="stTabs"] [role="tablist"]::after,
 [data-testid="stTab"] .react-aria-SelectionIndicator { display: none; }
 [data-testid="stTab"] {
@@ -21,14 +21,30 @@ GLOBAL_STYLE = """<style>
   background: light-dark(#F7F4F1, #1C1C25); color: light-dark(#606066, #AAAAAA);
   transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
-[data-testid="stTab"] p { font-weight: 600; }
-[data-testid="stTab"]:hover { color: inherit; border-color: light-dark(#909094, #8A8A90); }
+[data-testid="stTab"] p { font-weight: 600; color: inherit; }
+[data-testid="stTab"]:hover {
+  color: light-dark(#15151E, #FFFFFF); border-color: light-dark(#909094, #8A8A90);
+}
 [data-testid="stTab"][aria-selected="true"] {
   background: #E10600; border-color: #E10600; color: #FFFFFF;
 }
 /* Streamlit's own halo is a 50% red glow, about 2.5:1 on the page; a solid ring clears 3:1. */
 :is(a, button, [role="button"]):focus-visible { outline: 2px solid #E10600; outline-offset: 2px; }
+[data-testid="stTab"]:is(:focus, [data-focus-visible]) { box-shadow: none; }
 [data-testid="stTab"][data-focus-visible] { outline: 2px solid #E10600; outline-offset: 2px; }
+/* Secondary sections are plain rows that open, so a tab isn't one long page. */
+[data-testid="stExpander"] details {
+  border: 0; border-top: 1px solid light-dark(#E0DEDC, #35353F); border-radius: 0;
+  background: none;
+}
+[data-testid="stExpander"] summary { padding: 14px 0; background: none; }
+[data-testid="stExpander"] summary p { font-size: 1.125rem; font-weight: 600; }
+[data-testid="stExpanderDetails"] { padding: 4px 0 28px; }
+/* Chosen drivers are quiet chips: solid red is kept for the open tab. */
+[data-tag] {
+  background: light-dark(#EDEAE7, #303037) !important;
+  color: light-dark(#15151E, #FFFFFF) !important;
+}
 /* A season of columns doesn't fit a phone, so the points-per-round grid scrolls sideways. */
 @media (max-width: 640px) {
   [class*="st-key-heatmap-"] { overflow-x: auto; }

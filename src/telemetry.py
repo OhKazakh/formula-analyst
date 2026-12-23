@@ -84,7 +84,9 @@ def telemetry_figure(
     rows = ["Speed"]
     if len(drivers) == 2:
         rows.append("Delta")
-    rows += channels(traces)
+    # Cars have no DRS from 2026, so its row would be a flat line.
+    opened = any(trace["DRS"].any() for trace in traces.values() if "DRS" in trace)
+    rows += [row for row in channels(traces) if row != "DRS" or opened]
     figure = make_subplots(
         rows=len(rows),
         cols=1,

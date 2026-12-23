@@ -22,7 +22,7 @@ def test_opens_on_the_last_season_raced_before_the_new_one_starts(monkeypatch):
 
     assert not app.exception
     assert [title.value for title in app.title] == ["2025 Championship"]
-    app.sidebar.selectbox[0].set_value(2026).run()
+    app.selectbox(key="championship_season").set_value(2026).run()
     assert [title.value for title in app.title] == ["2026 Championship"]
 
 

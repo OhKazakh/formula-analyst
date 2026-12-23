@@ -3,6 +3,7 @@ from collections.abc import Callable
 from typing import TypeVar
 
 import streamlit as st
+from streamlit.delta_generator import DeltaGenerator
 
 from src import races
 from views.links import requested
@@ -98,7 +99,7 @@ def _save_favourite() -> None:
         return
     st.session_state[FAVOURITE_SAVED] = chosen
     age = COOKIE_AGE if chosen else 0
-    st.sidebar.html(
+    st.html(
         f'<script>document.cookie = "{COOKIE}={chosen}; max-age={age}; path=/; SameSite=Lax";'
         "</script>",
         unsafe_allow_javascript=True,
@@ -106,15 +107,16 @@ def _save_favourite() -> None:
 
 
 # The picker only shows drivers in this race or season, but the choice is kept for the next one.
-def pick_favourite(drivers: list[str]) -> str | None:
+def pick_favourite(row: DeltaGenerator, drivers: list[str]) -> str | None:
     chosen = favourite()
     st.session_state[FAVOURITE_PICKER] = chosen if chosen in drivers else ""
-    st.sidebar.selectbox(
+    row.selectbox(
         "Favourite driver",
         ["", *drivers],
         format_func=lambda driver: driver or "None",
         key=FAVOURITE_PICKER,
         on_change=_store_favourite,
+        width=180,
         help=(
             "Highlighted in tables, marked ★ beside the name, and picked by default in charts. "
             "Kept for your next visit."
