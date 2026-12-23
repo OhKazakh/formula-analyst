@@ -412,7 +412,9 @@ def show_outlook(race: TitleRace, colors: dict[str, str], marked: pd.Series) -> 
         file_name=f"{race.season.year}-{kind}-after-round-{race.after}.csv",
         mime="text/csv",
         icon=":material/download:",
-        on_click="ignore",
+        on_click=st.toast,
+        args=("Downloading the CSV",),
+        kwargs={"icon": ":material/check:"},
         key=f"download-{kind}",
     )
     paths = title_paths(race)

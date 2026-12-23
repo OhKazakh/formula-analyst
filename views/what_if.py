@@ -99,12 +99,15 @@ def assumptions(model: what_if.Model, stop: what_if.Stop) -> str:
 {VALIDATION}"""
 
 
+@st.fragment
 def what_if_section(race: races.Race, bundle_version: str) -> None:
     st.header("What if they'd pitted on another lap?")
-    if reason := what_if.refusal(race):
+    reason, movable, model = data.what_if_inputs(
+        race.year, race.event, race.session, bundle_version, race
+    )
+    if reason:
         st.info(f"No what-if for this race. {reason}")
         return
-    movable = {driver: what_if.movable_stops(race.laps, driver) for driver in race.drivers}
     drivers = [driver for driver, stops in movable.items() if stops]
     if not drivers:
         st.info("No tyre stops in this race can be moved.")
@@ -136,7 +139,6 @@ def what_if_section(race: races.Race, bundle_version: str) -> None:
         key=race_key(race, f"whatif_lap_{driver}_{stop.lap}"),
     )
 
-    model = what_if.fit(what_if.clean_laps(race.laps))
     try:
         result = what_if.move(race.laps, model, driver, stop, to)
     except what_if.CantEstimate as reason:

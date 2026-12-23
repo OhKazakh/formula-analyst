@@ -198,5 +198,7 @@ def download_button(season: seasons.Season, after: int, colors: dict[str, str]) 
         else f"{season.year}-season-after-round-{after}.png",
         mime="image/png",
         icon=":material/download:",
-        on_click="ignore",
+        on_click=st.toast,
+        args=("Downloading the season image",),
+        kwargs={"icon": ":material/check:"},
     )

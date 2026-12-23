@@ -295,7 +295,9 @@ def summary_button(
         file_name=f"{name}.png",
         mime="image/png",
         icon=":material/download:",
-        on_click="ignore",
+        on_click=st.toast,
+        args=("Downloading the summary image",),
+        kwargs={"icon": ":material/check:"},
     )
 
 

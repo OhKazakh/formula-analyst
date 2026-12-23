@@ -169,9 +169,9 @@ class Stop:
 
 def movable_stops(laps: pd.DataFrame, driver: str) -> list[Stop]:
     """The driver's tyre stops, each with how far it can move without meeting another stop."""
-    stops = strategy.pit_stops(laps)
-    own = stops[stops["Driver"] == driver].sort_values("Lap")
-    last = int(laps.loc[laps["Driver"] == driver, "LapNumber"].max())
+    laps = laps[laps["Driver"] == driver]
+    own = strategy.pit_stops(laps).sort_values("Lap")
+    last = int(laps["LapNumber"].max())
     bounds = [0, *own["Lap"].astype(int), last]
     return [
         Stop(
