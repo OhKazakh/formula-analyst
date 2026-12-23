@@ -2,17 +2,20 @@
 
 import io
 
+import numpy as np
+import pandas as pd
 from PIL import Image, ImageDraw, ImageFont
 
 from src import analysis, races, seasons
 from src.charts import FALLBACK_COLOR
+from views import logos
+from views.text import plural, surname
 
 SIZE = (1600, 900)  # 16:9, shown uncropped in both timelines
-MARGIN = 96
-BACKGROUND = "#F7F4F1"
-TEXT = "#15151E"
-MUTED = "#63636B"
-RULE = "#E0DEDC"
+MARGIN = 80
+WIDTH = SIZE[0] - 2 * MARGIN
+NAME_WIDTH = 860
+FACTS_TOP = 646
 FONTS = races.ROOT / "static" / "fonts"
 WEIGHTS = {"Regular": 400, "SemiBold": 600, "Bold": 700}
 
@@ -26,11 +29,17 @@ def _font(size: int, weight: str) -> ImageFont.FreeTypeFont:
         return ImageFont.load_default(size)
 
 
-def _text(draw, xy, text: str, size: int, width: int, weight="Regular", fill=TEXT) -> None:
-    font = _font(size, weight)
-    while draw.textlength(text, font=font) > width and size > 20:
+def _fit(draw, texts: list[str], size: int, width: int, weight: str) -> int:
+    """The largest size up to this one at which every text fits the width."""
+    while size > 20 and any(
+        draw.textlength(text, font=_font(size, weight)) > width for text in texts
+    ):
         size -= 2
-        font = _font(size, weight)
+    return size
+
+
+def _text(draw, xy, text: str, size: int, width: int, fill: str, weight="Regular") -> None:
+    font = _font(_fit(draw, [text], size, width, weight), weight)
     draw.text(xy, text, font=font, fill=fill, anchor="ls")
 
 
@@ -69,65 +78,120 @@ def key_stat(
     return f"{stops} pit stop{'' if stops == 1 else 's'}", "across the field"
 
 
+def canvas(color: str, title: str, details: str) -> tuple[Image.Image, ImageDraw.ImageDraw, str]:
+    """A page in the team's colour with its heading and credit, and the ink that reads on it."""
+    fill, ink = logos.tile(color)
+    image = Image.new("RGB", SIZE, fill)
+    draw = ImageDraw.Draw(image)
+    _text(draw, (MARGIN, 102), title, 50, NAME_WIDTH, ink, "Bold")
+    _text(draw, (MARGIN, 144), details, 28, NAME_WIDTH, ink)
+    _text(draw, (MARGIN, 856), "Formula Analyst", 26, 400, ink, "Bold")
+    credit = "Unofficial fan project  ·  Data: OpenF1 and Jolpica F1"
+    draw.text((SIZE[0] - MARGIN, 856), credit, font=_font(24, "Regular"), fill=ink, anchor="rs")
+    return image, draw, ink
+
+
+def big_name(draw, label: str, name: str, ink: str) -> None:
+    last = surname(name)
+    lines = [line for line in (name.removesuffix(last).strip(), last) if line]
+    size = _fit(draw, lines, 128, NAME_WIDTH, "Bold")
+    _text(draw, (MARGIN, 208), label, 28, NAME_WIDTH, ink, "Bold")
+    for index, line in enumerate(lines):
+        baseline = 208 + round(size * (0.92 + 0.95 * index))
+        # Letters such as V and M start at different distances from the margin.
+        edge = _font(size, "Bold").getbbox(line, anchor="ls")[0]
+        _text(draw, (MARGIN - edge, baseline), line, size, NAME_WIDTH, ink, "Bold")
+
+
+def team_line(draw, xy: tuple[int, int], team: str, note: str, color: str, ink: str, width) -> None:
+    x, y = xy
+    fill, letters = logos.tile(color)
+    draw.rounded_rectangle((x, y - 28, x + 38, y + 10), 9, fill=fill, outline=ink, width=2)
+    font = _font(14, "Bold")
+    draw.text((x + 19, y - 9), logos.initials(team), font=font, fill=letters, anchor="mm")
+    _text(draw, (x + 50, y), note, 26, width - 50, ink)
+
+
+def team_title(draw, label: str, team: str, note: str, color: str, ink: str) -> None:
+    _text(draw, (MARGIN, 524), label, 26, NAME_WIDTH, ink, "Bold")
+    team_line(draw, (MARGIN, 580), team, f"{team}, {note}", color, ink, NAME_WIDTH)
+
+
+def total(draw, value: str, label: str, ink: str) -> None:
+    right, width = SIZE[0] - MARGIN, 540
+    font = _font(_fit(draw, [value], 300, width, "Bold"), "Bold")
+    draw.text((right, 448), value, font=font, fill=ink, anchor="rs")
+    draw.text((right, 502), label, font=_font(32, "Regular"), fill=ink, anchor="rs")
+
+
+def facts(draw, found: list[tuple[str, str, str]], size: int, ink: str) -> None:
+    """A label, a large value and a detail in equal columns under a rule."""
+    draw.line((MARGIN, FACTS_TOP, SIZE[0] - MARGIN, FACTS_TOP), fill=ink, width=3)
+    column = WIDTH // len(found)
+    size = _fit(draw, [value for _, value, _ in found], size, column - 32, "Bold")
+    small = _fit(draw, [detail for _, _, detail in found], 24, column - 32, "Regular")
+    baseline = FACTS_TOP + 62 + round(size * 0.75)
+    for index, (label, value, detail) in enumerate(found):
+        x = MARGIN + index * column
+        _text(draw, (x, FACTS_TOP + 40), label, 24, column - 32, ink)
+        _text(draw, (x, baseline), value, size, column - 32, ink, "Bold")
+        _text(draw, (x, baseline + 38), detail, small, column - 32, ink)
+
+
+def draw_track(image: Image.Image, track: pd.DataFrame, ink: str) -> None:
+    left, top, width, height = 1000, 90, SIZE[0] - MARGIN - 1000, 510
+    points = track[["X", "Y"]].to_numpy(float) * [1, -1]
+    points -= points.min(axis=0)
+    span = np.maximum(points.max(axis=0), 1e-6)
+    # Pillow's lines have hard edges, so the outline is drawn large and scaled down.
+    fine, stroke = 4, 13
+    points = points * min((width - stroke) / span[0], (height - stroke) / span[1]) * fine
+    points += (np.array([width, height]) * fine - points.max(axis=0)) / 2
+    mask = Image.new("L", (width * fine, height * fine))
+    pen = ImageDraw.Draw(mask)
+    pen.line([tuple(point) for point in points], fill=255, width=stroke * fine)
+    # Round every bend and the start: the line's own joints leave hairline gaps.
+    reach = stroke * fine / 2
+    for x, y in points:
+        pen.ellipse((x - reach, y - reach, x + reach, y + reach), fill=255)
+    image.paste(ink, (left, top), mask.resize((width, height), Image.Resampling.LANCZOS))
+
+
 def render(
     race: races.Race,
     summary: analysis.RaceSummary,
     season: seasons.Season | None,
     podium: list[tuple[str, str, str]],
 ) -> bytes:
-    image = Image.new("RGB", SIZE, BACKGROUND)
-    draw = ImageDraw.Draw(image)
-    width = SIZE[0] - 2 * MARGIN
-    kind = "Grand Prix" if race.session == races.RACE else race.session
-    _text(
-        draw,
-        (MARGIN, 130),
-        f"{race.year}  ·  Round {race.round_number}  ·  {kind}",
-        34,
-        width,
-        fill=MUTED,
+    def color(driver: str) -> str:
+        return race.driver_styles.get(driver, {}).get("color", FALLBACK_COLOR)
+
+    winner = podium[0][0] if podium else ""
+    kind = "" if race.session == races.RACE else f"{race.session}  ·  "
+    image, draw, ink = canvas(
+        color(winner),
+        f"{race.year} {race.event}",
+        f"{kind}Round {race.round_number}  ·  {plural(race.total_laps, 'lap')}",
     )
-    _text(draw, (MARGIN, 215), race.event, 82, width, "Bold")
-    draw.line((MARGIN, 272, SIZE[0] - MARGIN, 272), fill=RULE, width=2)
+    if not race.track.empty:
+        draw_track(image, race.track, ink)
+    if podium:
+        driver, name, team = podium[0]
+        big_name(draw, "Winner", name, ink)
+        team_line(draw, (MARGIN, 504), team, team, color(driver), ink, NAME_WIDTH)
+    for place, (driver, name, team) in enumerate(podium[1:3], start=2):
+        x = MARGIN + (place - 2) * 440
+        _text(draw, (x, 566), f"P{place}", 26, 50, ink, "Bold")
+        _text(draw, (x + 50, 566), name, 34, 370, ink, "SemiBold")
+        team_line(draw, (x + 50, 612), team, team, color(driver), ink, 370)
 
-    left = 800
-    for place, (driver, name, team) in enumerate(podium, start=1):
-        top = [330, 530, 670][place - 1]
-        height, size = (150, 68) if place == 1 else (110, 46)
-        color = race.driver_styles.get(driver, {}).get("color", FALLBACK_COLOR)
-        draw.rounded_rectangle((MARGIN, top, MARGIN + 10, top + height), 5, fill=color)
-        x = MARGIN + 42
-        label = "Winner" if place == 1 else f"P{place}"
-        _text(draw, (x, top + 26), label, 28, left, "SemiBold", MUTED)
-        _text(draw, (x, top + (98 if place == 1 else 72)), name, size, left - 60, "SemiBold")
-        _text(draw, (x, top + (144 if place == 1 else 109)), team, 28, left - 60, fill=MUTED)
-
-    x = MARGIN + left + 90
-    column = SIZE[0] - MARGIN - x
-    draw.line((x - 50, 330, x - 50, 770), fill=RULE, width=2)
     fastest = summary.fastest
-    _text(draw, (x, 356), "Fastest lap", 28, column, "SemiBold", MUTED)
-    if fastest is None:
-        _text(draw, (x, 440), "Not recorded", 46, column, "SemiBold")
-    else:
-        _text(draw, (x, 448), analysis.format_lap_time(fastest.time), 80, column, "SemiBold")
-        _text(draw, (x, 504), f"{fastest.driver}, lap {fastest.lap}", 32, column, fill=MUTED)
-
-    headline, detail = key_stat(race, summary, season, podium[0][0] if podium else "")
-    _text(draw, (x, 616), "Key stat", 28, column, "SemiBold", MUTED)
-    _text(draw, (x, 690), headline, 58, column, "SemiBold")
-    if detail:
-        _text(draw, (x, 742), detail, 32, column, fill=MUTED)
-
-    footer(draw)
+    lap = ("Fastest lap", "Not recorded", "")
+    if fastest is not None:
+        time = analysis.format_lap_time(fastest.time)
+        lap = ("Fastest lap", time, f"{fastest.driver}, lap {fastest.lap}")
+    facts(draw, [lap, ("Key stat", *key_stat(race, summary, season, winner))], 64, ink)
     return png(image)
-
-
-def footer(draw) -> None:
-    _text(draw, (MARGIN, 852), "Formula Analyst", 26, 400, "SemiBold", MUTED)
-    credit = "Unofficial fan project  ·  Data: OpenF1 and Jolpica F1"
-    font = _font(26, "Regular")
-    draw.text((SIZE[0] - MARGIN, 852), credit, font=font, fill=MUTED, anchor="rs")
 
 
 def png(image: Image.Image) -> bytes:

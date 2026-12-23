@@ -3,7 +3,7 @@ from dataclasses import replace
 
 import pandas as pd
 import pytest
-from PIL import Image
+from PIL import Image, ImageChops
 
 from src import analysis, races, seasons
 from views import summary_image
@@ -90,3 +90,17 @@ def test_it_renders_a_png_of_the_right_size(podium, fastest):
     image = Image.open(io.BytesIO(png))
     assert (image.format, image.size) == ("PNG", summary_image.SIZE)
     assert len(png) < 900_000  # Bluesky refuses images over about 1 MB
+
+
+def test_the_image_takes_the_winners_colour_and_draws_the_circuit():
+    track = pd.DataFrame({"X": [0.0, 900.0, 900.0, 0.0], "Y": [0.0, 0.0, 400.0, 0.0]})
+    podium = [("VER", "Max Verstappen", "Red Bull")]
+
+    def picture(race):
+        return Image.open(io.BytesIO(summary_image.render(race, summary(), None, podium)))
+
+    plain = picture(make_race())
+    drawn = picture(replace(make_race(), track=track))
+
+    assert plain.getpixel((5, 5)) == (0x36, 0x71, 0xC6)
+    assert ImageChops.difference(plain, drawn).getbbox()[0] >= 1000  # clear of the name
