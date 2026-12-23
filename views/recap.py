@@ -8,21 +8,11 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
-from PIL import Image, ImageDraw
 
 from src import analysis, championship, races, seasons
 from src.charts import FALLBACK_COLOR
 from src.trivia import PIT_LANE, from_grid, joined
-from views.summary_image import (
-    BACKGROUND,
-    MARGIN,
-    MUTED,
-    RULE,
-    SIZE,
-    _text,
-    footer,
-    png,
-)
+from views import summary_image
 from views.text import plural, surname
 
 
@@ -140,48 +130,23 @@ def season_recap(season: seasons.Season, after: int, root: Path = races.DATA_DIR
 
 
 def render(recap: Recap, after: int, colors: dict[str, str], driver_color: str) -> bytes:
-    image = Image.new("RGB", SIZE, BACKGROUND)
-    draw = ImageDraw.Draw(image)
-    width = SIZE[0] - 2 * MARGIN
     when = plural(recap.races, "Grand Prix", "Grands Prix")
     if not recap.finished:
         when = f"After round {after}  ·  {when} so far"
-    _text(draw, (MARGIN, 130), when, 34, width, fill=MUTED)
-    _text(draw, (MARGIN, 215), f"The {recap.year} season", 82, width, "Bold")
-    draw.line((MARGIN, 272, SIZE[0] - MARGIN, 272), fill=RULE, width=2)
-
-    left = 660
-    titles = [
-        (
-            "Drivers' champion" if recap.finished else "Drivers' leader",
-            recap.driver[1],
-            recap.driver[2],
-            driver_color,
-        )
-    ]
+    image, draw, ink = summary_image.canvas(driver_color, f"The {recap.year} season", when)
+    _, name, points = recap.driver
+    title = "champion" if recap.finished else "leader"
+    summary_image.big_name(draw, f"Drivers' {title}", name, ink)
+    summary_image.total(draw, f"{points:g}", "points", ink)
     if recap.team:
-        name, points = recap.team
-        label = "Teams' champion" if recap.finished else "Teams' leader"
-        titles.append((label, name, points, colors.get(name, FALLBACK_COLOR)))
-    for (label, name, points, color), top in zip(titles, (350, 580), strict=False):
-        draw.rounded_rectangle((MARGIN, top, MARGIN + 10, top + 160), 5, fill=color)
-        x = MARGIN + 42
-        _text(draw, (x, top + 26), label, 28, left, "SemiBold", MUTED)
-        _text(draw, (x, top + 102), name, 68, left - 60, "SemiBold")
-        _text(draw, (x, top + 154), f"{points:g} points", 32, left - 60, fill=MUTED)
-
-    x = MARGIN + left + 90
-    column = SIZE[0] - MARGIN - x
-    draw.line((x - 50, 320, x - 50, 800), fill=RULE, width=2)
-    for index, stat in enumerate(recap.stats):
-        top = 336 + index * 122
-        _text(draw, (x, top), stat.label, 24, column, "SemiBold", MUTED)
-        _text(draw, (x, top + 50), stat.headline, 48, column, "SemiBold")
-        if stat.detail:
-            _text(draw, (x, top + 85), stat.detail, 26, column, fill=MUTED)
-
-    footer(draw)
-    return png(image)
+        team, team_points = recap.team
+        color = colors.get(team, FALLBACK_COLOR)
+        summary_image.team_title(
+            draw, f"Teams' {title}", team, f"{team_points:g} points", color, ink
+        )
+    stats = [(stat.label, stat.headline, stat.detail) for stat in recap.stats]
+    summary_image.facts(draw, stats, 44, ink)
+    return summary_image.png(image)
 
 
 def download_button(season: seasons.Season, after: int, colors: dict[str, str]) -> None:
