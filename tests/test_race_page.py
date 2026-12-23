@@ -4,7 +4,7 @@ import pandas as pd
 from streamlit.testing.v1 import AppTest
 
 from src import races, seasons
-from views import data, links, race
+from views import data, hero, links, race
 
 
 def test_the_podium_follows_the_official_results_after_a_late_penalty():
@@ -63,12 +63,12 @@ def test_opens_on_the_last_season_raced_while_the_new_one_has_only_practice(monk
 
         from views import race
 
-        race.controls(st, "")
+        st.text(" ".join(map(str, race.controls(st.container(), ""))))
 
     app = AppTest.from_function(page, default_timeout=60).run()
 
     assert not app.exception
-    assert app.selectbox(key="race_season").value == 2026
+    assert app.text[0].value == "2026 Abu Dhabi Grand Prix Race"
 
 
 def test_choosing_a_favourite_driver_is_confirmed():
@@ -92,7 +92,7 @@ def test_choosing_a_favourite_driver_is_confirmed():
 def test_the_header_circuit_points_north_and_closes_its_lap():
     track = pd.DataFrame({"X": [0, 900, 900], "Y": [0, 0, 450]})
 
-    image = race.track_image(track, "#15151E")
+    image = hero.track_image(track, "#15151E")
 
     svg = base64.b64decode(image.split(",", 1)[1]).decode()
     assert 'd="M0 0L900 0L900 -450Z"' in svg
@@ -118,7 +118,7 @@ def test_changing_season_stays_at_the_same_grand_prix(monkeypatch):
 
         from views import race
 
-        st.text(" ".join(map(str, race.controls(st, ""))))
+        st.text(" ".join(map(str, race.controls(st.container(), ""))))
 
     app = AppTest.from_function(page, default_timeout=60)
     app.query_params["race"] = "monaco-grand-prix"
@@ -126,5 +126,6 @@ def test_changing_season_stays_at_the_same_grand_prix(monkeypatch):
     assert not app.exception
     assert app.text[0].value == "2026 Monaco Grand Prix Race"
 
-    app.selectbox(key="race_season").set_value(2025).run()
+    monkeypatch.setattr(race, "pick_season", lambda key, years, choose: 2025)
+    app.run()
     assert app.text[0].value == "2025 Monaco Grand Prix Race"

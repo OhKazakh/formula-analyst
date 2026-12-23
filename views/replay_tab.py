@@ -9,7 +9,7 @@ from views.loading import loading
 from views.state import favourite
 
 TEMPLATE = Path(__file__).with_name("replay.html")
-HEIGHT = 660
+HEIGHT = 740
 
 
 def replay_tab(race: races.Race, bundle_version: str) -> None:
@@ -29,9 +29,12 @@ def replay_tab(race: races.Race, bundle_version: str) -> None:
     payload = json.dumps(replay).replace("</", "<\\/")
     page = TEMPLATE.read_text().replace("/*DATA*/", payload).replace("/*HEIGHT*/", str(HEIGHT))
     st.iframe(page, height=HEIGHT + 8)
-    st.caption(
-        "Press play, pick a speed or drag the bar. 20× plays a race minute in three seconds. "
-        "Positions within a lap are estimated from lap times and the winner's fastest-lap speed "
-        "profile, gaps are measured at the same point on track, and the order is the order on "
-        "track, before any penalties."
-    )
+    with st.expander("How the replay works"):
+        st.markdown(
+            "At 20×, a race minute takes three seconds; red-flag stoppages play 15 times faster "
+            "still. The arrow keys move a lap at a time.\n\n"
+            "Positions within a lap are estimated from lap times and the winner's fastest-lap "
+            "speed profile. Gaps are measured at the same point on track, and the order is the "
+            "order on track, before any penalties. Hover over or tap a car for its details. Pit "
+            "stops are placed near the start line, since the exact pit lane isn't in the data."
+        )

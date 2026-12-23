@@ -2,9 +2,9 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from src import analysis, circuits, races
-from src.charts import ACCENT, NEUTRAL, finish
-from views import data
+from src import analysis, championship, circuits, races
+from src.charts import ACCENT, FALLBACK_COLOR, NEUTRAL, finish
+from views import data, hero
 from views.links import requested
 from views.state import initial, remembered_season
 from views.text import listing, plural
@@ -41,30 +41,58 @@ def share(count: int, total: int) -> str:
     return f"{count} of {total}" if total else "–"
 
 
-def key_numbers(table: pd.DataFrame) -> None:
+def key_numbers(table: pd.DataFrame) -> list[hero.Fact]:
     timed = table.dropna(subset=["Stops"])
     stops = circuits.usual_stops(table)
-    left, middle, right = st.columns(3)
-    poles = int((table["Grid"] == 1).sum())
-    left.metric(
-        "Pole-to-win rate",
-        f"{poles / len(table):.0%}",
-        help=f"The car starting first won {share(poles, len(table))} Grands Prix here.",
-    )
     cars = int(timed["SafetyCar"].astype(bool).sum())
-    middle.metric(
-        "Races with a safety car",
-        share(cars, len(timed)),
-        help="Full safety cars, from the races with saved lap timing. Virtual ones aren't counted.",
-    )
-    right.metric(
-        "Usual pit stops",
-        "–" if stops is None else f"{stops:g}",
-        help=(
-            "Tyre stops per car that ran the distance, in the median dry race without a red "
-            "flag. Tyres changed under a red flag aren't counted."
-        ),
-    )
+    return [
+        (f"{(table['Grid'] == 1).mean():.0%}", "won from pole"),
+        (share(cars, len(timed)), "races with a safety car"),
+        ("–" if stops is None else f"{stops:g}", "usual pit stops"),
+    ]
+
+
+@st.cache_data(show_spinner=False, max_entries=64)
+def outline(circuit: str, bundle_version: str) -> tuple[pd.DataFrame, pd.DataFrame] | None:
+    race = circuits.latest_map(winners(bundle_version), circuit)
+    return None if race is None else (race.track, race.corners)
+
+
+@st.cache_data(show_spinner=False)
+def team_colors(year: int, bundle_version: str) -> dict[str, str]:
+    season = data.season(year, bundle_version)
+    return championship.team_colors(season.results, season.driver_styles)
+
+
+def circuit_header(circuit: str, table: pd.DataFrame, bundle_version: str) -> None:
+    latest = table.iloc[-1]
+    city, country = circuits.place(latest["Location"], latest["Country"])
+    where = ", ".join(dict.fromkeys(part for part in (city, country) if part))
+    names = listing(list(dict.fromkeys(table["EventName"].iloc[::-1])))
+    wins = table["Name"].value_counts()
+    # On a tie, whoever won here last goes first.
+    ranked = sorted(
+        wins.index, key=lambda name: (wins[name], table.index[table["Name"] == name][-1])
+    )[::-1]
+    places, colors = [], []
+    for index, name in enumerate(ranked[:3]):
+        last = table[table["Name"] == name].iloc[-1]
+        color = team_colors(int(last["Year"]), bundle_version).get(last["Team"], FALLBACK_COLOR)
+        colors.append(color)
+        label = "Most wins here" if index == 0 and wins.iloc[0] > 1 else "Won here"
+        note = f"{plural(int(wins[name]), 'win')}, last in {last['Year']}"
+        places.append(hero.place(label, name, note, color, last["Team"]))
+    found = outline(circuit, bundle_version)
+    aside = ""
+    if found is not None:
+        track, corners = found
+        turns = f", {len(corners)} turns" if len(corners) else ""
+        aside = hero.track_map(track, colors[0], corners, f"Map of {circuit}{turns}")
+    facts = key_numbers(table)
+    if found is not None and len(found[1]):
+        facts.insert(0, (str(len(found[1])), "turns"))
+    details = f"{hero.flag(country)} {where} · {names}".strip()
+    hero.show(circuit, details, colors[0], places, facts, aside)
 
 
 def notes(row) -> str:
@@ -162,8 +190,8 @@ def default_circuit(table: pd.DataFrame, names: list[str]) -> int:
 
 def render() -> None:
     bundle_version = data.bundle_version()
-    st.title("Circuits")
     if not data.bundled_seasons(bundle_version):
+        st.title("Circuits")
         st.info("No races have been run yet.")
         return
     everything = winners(bundle_version)
@@ -179,8 +207,12 @@ def render() -> None:
 
     with st.spinner(f"Reading the races at {circuit}"):
         table = history(circuit, bundle_version)
+    circuit_header(circuit, table, bundle_version)
     st.markdown(headline(table))
-    key_numbers(table)
+    st.caption(
+        "Safety cars and pit stops come from the races with saved lap timing. Virtual safety cars "
+        "aren't counted, and the usual stops are from dry races without a red flag."
+    )
 
     st.header("Who won here")
     winners_table(table)

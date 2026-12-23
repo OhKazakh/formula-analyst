@@ -46,6 +46,7 @@ def replay_data(
         analysis.lap_profile(reference),
         _race.total_laps,
         starting_grid(_race, bundle_version),
+        _race.messages,
     )
 
 

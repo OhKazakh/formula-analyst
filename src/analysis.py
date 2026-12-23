@@ -31,6 +31,7 @@ GREEN_FLAG = "1"
 SAFETY_CAR = "4"
 RED_FLAG = "5"
 VIRTUAL_SAFETY_CAR = ("6", "7")
+PHASE_NAMES = {"SC": "Safety car", "VSC": "Virtual safety car", "RED": "Red flag"}
 DEFAULT_FUEL_EFFECT = 0.055
 UNKNOWN_COMPOUND = "UNKNOWN"
 REPLAY_PROFILE_POINTS = 101
@@ -310,6 +311,112 @@ def lap_profile(trace: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
     return elapsed / elapsed[-1], (distance - distance[0]) / (distance[-1] - distance[0])
 
 
+def neutral_phases(messages: pd.DataFrame) -> list[tuple[str, float, float | None, int]]:
+    """Each safety car, virtual safety car and red flag: its start, its end and its lap."""
+    phases, kind, since, on_lap = [], None, 0.0, 0
+    ordered = messages.sort_values("Time", kind="stable")
+    for time, lap, flag, message in zip(
+        ordered["Time"], ordered["Lap"], ordered["Flag"], ordered["Message"], strict=True
+    ):
+        text = message.upper()
+        if text.startswith("SAFETY CAR DEPLOYED"):
+            following = "SC"
+        elif text.startswith(("VIRTUAL SAFETY CAR DEPLOYED", "VSC DEPLOYED")):
+            following = "VSC"
+        elif flag == "RED":
+            following = "RED"
+        elif text.startswith("TRACK CLEAR") or flag == "CHEQUERED":
+            following = None
+        else:
+            continue
+        if following == kind:
+            continue
+        if kind:
+            phases.append((kind, since, float(time), on_lap))
+        kind, since, on_lap = following, float(time), int(lap)
+    if kind:
+        phases.append((kind, since, None, on_lap))
+    return phases
+
+
+def end_unfinished_laps(timed: pd.DataFrame, retired: list[str]) -> tuple[pd.DataFrame, pd.Series]:
+    """A lap cut short by a crash is timed to when the car was given up on, seconds or many minutes
+    later. End it no later than a usual lap would, and say how long that usual lap is."""
+    usual = pd.Series(dtype=float)
+    if "LapTimeSeconds" not in timed:
+        return timed, usual
+    last = timed["LapNumber"] == timed.groupby("Driver")["LapNumber"].transform("max")
+    short = last & timed["Driver"].isin(retired) & timed["LapTimeSeconds"].isna()
+    length = (timed["Time"] - timed["LapStartTime"]).dt.total_seconds()
+    typical = timed["LapNumber"].map(length[~short].groupby(timed["LapNumber"]).median())
+    usual = typical[short].fillna(length[short])
+    ends = timed["LapStartTime"] + pd.to_timedelta(usual.reindex(timed.index), unit="s")
+    return timed.assign(Time=timed["Time"].where(~(ends < timed["Time"]), ends)), usual
+
+
+def lead_changes(timed: pd.DataFrame) -> list[tuple[float, int, str, str]]:
+    changes, leader = [], None
+    for number, rows in timed.groupby("LapNumber"):
+        first = rows.loc[rows["Time"].idxmin()]
+        # A leader whose lap has no time hasn't lost the lead.
+        if leader and leader != first["Driver"] and leader in set(rows["Driver"]):
+            changes.append((first["Time"].total_seconds(), int(number), first["Driver"], leader))
+        elif leader in set(timed.loc[timed["LapNumber"] > number, "Driver"]) - set(rows["Driver"]):
+            continue
+        leader = first["Driver"]
+    return changes
+
+
+def replay_moments(
+    timed: pd.DataFrame,
+    phases: list[tuple[str, float, float | None, int]],
+    retired: list[str],
+    unfinished: pd.Index,
+) -> list[dict]:
+    completed = timed.drop(index=unfinished)
+    moments = [
+        {"t": time, "lap": lap, "kind": "lead", "text": f"{driver} takes the lead from {previous}"}
+        for time, lap, driver, previous in lead_changes(completed)
+    ]
+    moments += [
+        {"t": start, "lap": lap, "kind": kind, "text": PHASE_NAMES[kind]}
+        for kind, start, _, lap in phases
+    ]
+    for driver in retired:
+        last = timed[timed["Driver"] == driver].iloc[-1]
+        moments.append(
+            {
+                "t": last["Time"].total_seconds(),
+                "lap": int(last["LapNumber"]),
+                "kind": "out",
+                "text": f"{driver} is out",
+            }
+        )
+    if "LapTimeSeconds" in timed and timed["LapTimeSeconds"].notna().any():
+        best = timed.loc[timed["LapTimeSeconds"].idxmin()]
+        minutes, seconds = divmod(best["LapTimeSeconds"], 60)
+        moments.append(
+            {
+                "t": best["Time"].total_seconds(),
+                "lap": int(best["LapNumber"]),
+                "kind": "fastest",
+                "text": f"{best['Driver']} sets the fastest lap, {int(minutes)}:{seconds:06.3f}",
+            }
+        )
+    return sorted(moments, key=lambda moment: moment["t"])
+
+
+def _pit_visits(rows: pd.DataFrame, start: float) -> list[list[float]]:
+    if "PitInTime" not in rows:
+        return []
+    visits = zip(rows["PitInTime"], rows["PitOutTime"].shift(-1), strict=True)
+    return [
+        [round(entry.total_seconds() - start, 1), round(leave.total_seconds() - start, 1)]
+        for entry, leave in visits
+        if pd.notna(entry) and pd.notna(leave)
+    ]
+
+
 def replay_data(
     laps: pd.DataFrame,
     track: pd.DataFrame,
@@ -319,9 +426,10 @@ def replay_data(
     profile: tuple[np.ndarray, np.ndarray] = LINEAR_PROFILE,
     total_laps: int = 0,
     grid: list[str] | None = None,
+    messages: pd.DataFrame | None = None,
 ) -> dict:
-    """What the browser needs to replay a race: every lap's start and end, the tyres, the
-    track outline, and how a lap's time spreads over its distance.
+    """What the browser needs to replay a race: every lap's start and end, the tyres, the pit
+    visits, the key moments, the track outline, and how a lap's time spreads over its distance.
 
     Times are seconds from the start. The browser places each car within its lap from the
     speed profile, so it can draw any moment, and works out gaps from the same numbers.
@@ -335,10 +443,19 @@ def replay_data(
     finished = timed.groupby("Driver")["LapNumber"].max() >= total_laps
     # The winner takes the flag first; anyone whose last lap ended before that retired.
     flag = ends[finished].min() if finished.any() else ends.max()
+    retired = [driver for driver in drivers if driver in ends and ends[driver] < flag - 1]
+    timed, usual = end_unfinished_laps(timed, retired)
     compounds = timed["Compound"] if "Compound" in timed else pd.Series(None, index=timed.index)
     # Some laps miss their compound, but every lap of a stint is on the same set.
     if "Stint" in timed:
         compounds = compounds.groupby([timed["Driver"], timed["Stint"]]).transform("first")
+    ages = timed["TyreLife"] if "TyreLife" in timed else pd.Series(np.nan, index=timed.index)
+    end = float(ends.max())
+    phases = [
+        phase
+        for phase in (neutral_phases(messages) if messages is not None else [])
+        if 0 <= phase[1] - start < end
+    ]
     cars = []
     for driver in drivers:
         rows = timed[timed["Driver"] == driver]
@@ -350,28 +467,39 @@ def replay_data(
                 "code": driver,
                 "color": color,
                 "shape": TEAMMATE_SYMBOLS.get(dash, "circle"),
-                "out": bool(ends[driver] < flag - 1),
+                "out": driver in retired,
+                # How long its last lap would have taken, if it stopped partway round.
+                "unfinished": next(iter(usual[usual.index.isin(rows.index)].round(3)), None),
+                "stops": _pit_visits(rows, start),
                 "laps": [
                     [
                         int(number),
                         round(lap_start.total_seconds() - start, 3),
                         round(lap_end.total_seconds() - start, 3),
                         compound if isinstance(compound, str) else None,
+                        int(age) if pd.notna(age) else None,
                     ]
-                    for number, lap_start, lap_end, compound in zip(
+                    for number, lap_start, lap_end, compound, age in zip(
                         rows["LapNumber"],
                         rows["LapStartTime"],
                         rows["Time"],
                         compounds[rows.index],
+                        ages[rows.index],
                         strict=True,
                     )
                 ],
             }
         )
+    moments = replay_moments(timed, phases, retired, usual.index)
     steps = np.linspace(0.0, 1.0, REPLAY_PROFILE_POINTS)
     return {
         "laps": total_laps,
-        "end": round(float(ends.max()), 3),
+        "end": round(end, 3),
+        "phases": [
+            [kind, round(since - start, 1), round(min(until - start, end) if until else end, 1)]
+            for kind, since, until, _ in phases
+        ],
+        "moments": [moment | {"t": round(moment["t"] - start, 1)} for moment in moments],
         "track": np.round(track[["X", "Y"]].to_numpy(dtype=float)).astype(int).tolist(),
         "corners": [
             [round(float(x)), round(float(y)), str(label)]

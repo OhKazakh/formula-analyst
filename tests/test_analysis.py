@@ -213,6 +213,7 @@ def replay_laps() -> pd.DataFrame:
     return laps
 
 
+NO_CORNERS = pd.DataFrame(columns=["Label", "X", "Y"])
 SQUARE = pd.DataFrame({"X": [0.0, 100.0, 100.0, 0.0, 0.0], "Y": [0.0, 0.0, 100.0, 100.0, 0.0]})
 
 
@@ -252,14 +253,99 @@ def test_replay_data_gives_each_car_its_laps_from_the_start():
 
     cars = {car["code"]: car for car in replay["cars"]}
     assert list(cars) == ["AAA", "BBB", "CCC"]
-    assert cars["AAA"]["laps"] == [[1, 0.0, 100.0, "SOFT"], [2, 100.0, 200.0, "SOFT"]]
+    assert cars["AAA"]["laps"] == [
+        [1, 0.0, 100.0, "SOFT", None],
+        [2, 100.0, 200.0, "SOFT", None],
+    ]
     # A lap without a compound takes its stint's.
-    assert cars["BBB"]["laps"][1] == [2, 120.0, 240.0, "HARD"]
+    assert cars["BBB"]["laps"][1] == [2, 120.0, 240.0, "HARD", None]
     # CCC stopped before the winner took the flag.
     assert [cars[code]["out"] for code in cars] == [False, False, True]
     assert replay["end"] == 240.0
     assert replay["corners"] == [[100, 0, "1"]]
     assert replay["profile"][0][-1] == replay["profile"][1][-1] == 1.0
+
+
+def test_replay_marks_the_key_moments_on_its_own_clock():
+    def times(*seconds):
+        return pd.to_timedelta(seconds, unit="s")
+
+    laps = pd.DataFrame(
+        {
+            "Driver": ["AAA"] * 3 + ["BBB"] * 3 + ["CCC"],
+            "LapNumber": [1.0, 2.0, 3.0, 1.0, 2.0, 3.0, 1.0],
+            "LapStartTime": times(10, 110, 230, 10, 112, 211, 10),
+            "Time": times(110, 230, 330, 112, 211, 312, 115),
+            "LapTimeSeconds": [100.0, 120.0, 100.0, 102.0, 99.0, 101.0, 105.0],
+            "TyreLife": [1.0, 2.0, 1.0, 1.0, 2.0, 3.0, 1.0],
+            "PitInTime": times(None, 225, None, None, None, None, None),
+            "PitOutTime": times(None, None, 247, None, None, None, None),
+        }
+    )
+    messages = pd.DataFrame(
+        [
+            [-50.0, 1, "Flag", "RED", "RED FLAG"],
+            [-20.0, 1, "Flag", "CLEAR", "TRACK CLEAR"],
+            [120.0, 2, "SafetyCar", "", "VSC DEPLOYED"],
+            [130.0, 2, "SafetyCar", "", "SAFETY CAR DEPLOYED"],
+            [140.0, 2, "Flag", "CLEAR", "CLEAR IN TRACK SECTOR 4"],
+            [180.0, 2, "Flag", "CLEAR", "TRACK CLEAR"],
+            [300.0, 3, "Flag", "RED", "RED FLAG"],
+        ],
+        columns=["Time", "Lap", "Category", "Flag", "Message"],
+    )
+
+    replay = analysis.replay_data(
+        laps, SQUARE, NO_CORNERS, ["BBB", "AAA", "CCC"], {}, total_laps=3, messages=messages
+    )
+
+    assert replay["phases"] == [["VSC", 110, 120], ["SC", 120, 170], ["RED", 290, 320]]
+    assert [(moment["t"], moment["lap"], moment["text"]) for moment in replay["moments"]] == [
+        (105, 1, "CCC is out"),
+        (110, 2, "Virtual safety car"),
+        (120, 2, "Safety car"),
+        (201, 2, "BBB takes the lead from AAA"),
+        (201, 2, "BBB sets the fastest lap, 1:39.000"),
+        (290, 3, "Red flag"),
+    ]
+    cars = {car["code"]: car for car in replay["cars"]}
+    assert cars["AAA"]["stops"] == [[215, 237]]
+    assert cars["AAA"]["laps"][2][4] == 1
+
+
+def test_a_crashed_car_never_takes_the_lead_with_its_cut_short_lap():
+    seconds = lambda *values: pd.to_timedelta(values, unit="s")  # noqa: E731
+    laps = pd.DataFrame(
+        {
+            "Driver": ["AAA", "AAA", "AAA", "BBB", "BBB", "CCC", "CCC"],
+            "LapNumber": [1.0, 2.0, 3.0, 1.0, 2.0, 1.0, 2.0],
+            "LapStartTime": seconds(0, 100, 200, 0, 101, 0, 102),
+            # BBB is given up on 30 seconds into lap 2, CCC only after ten minutes.
+            "Time": seconds(100, 200, 800, 101, 131, 102, 702),
+            "LapTimeSeconds": [100.0, 100.0, 600.0, 101.0, None, 102.0, None],
+        }
+    )
+
+    replay = analysis.replay_data(laps, SQUARE, NO_CORNERS, ["AAA", "BBB", "CCC"], {}, total_laps=3)
+
+    assert [(moment["t"], moment["text"]) for moment in replay["moments"]] == [
+        (100, "AAA sets the fastest lap, 1:40.000"),
+        (131, "BBB is out"),
+        (202, "CCC is out"),
+    ]
+    assert [car["unfinished"] for car in replay["cars"]] == [None, 100, 100]
+
+
+def test_a_leader_with_an_untimed_lap_keeps_the_lead():
+    timed = pd.DataFrame(
+        {
+            "Driver": ["AAA", "BBB", "BBB", "AAA", "BBB"],
+            "LapNumber": [1, 1, 2, 3, 3],
+            "Time": pd.to_timedelta([100, 101, 201, 300, 301], unit="s"),
+        }
+    )
+
+    assert analysis.lead_changes(timed) == []
 
 
 def test_track_points_follow_the_outline():

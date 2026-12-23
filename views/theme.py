@@ -32,14 +32,30 @@ GLOBAL_STYLE = """<style>
 :is(a, button, [role="button"]):focus-visible { outline: 2px solid #E10600; outline-offset: 2px; }
 [data-testid="stTab"]:is(:focus, [data-focus-visible]) { box-shadow: none; }
 [data-testid="stTab"][data-focus-visible] { outline: 2px solid #E10600; outline-offset: 2px; }
-/* Secondary sections are plain rows that open, so a tab isn't one long page. */
+/* Secondary sections are cards that open, so a tab isn't one long page. */
 [data-testid="stExpander"] details {
-  border: 0; border-top: 1px solid light-dark(#E0DEDC, #35353F); border-radius: 0;
-  background: none;
+  border: 1px solid light-dark(#E0DEDC, #2A2A34); border-radius: 14px;
+  background: light-dark(#F7F4F1, #1C1C25); transition: border-color 0.15s;
 }
-[data-testid="stExpander"] summary { padding: 14px 0; background: none; }
-[data-testid="stExpander"] summary p { font-size: 1.125rem; font-weight: 600; }
-[data-testid="stExpanderDetails"] { padding: 4px 0 28px; }
+[data-testid="stExpander"] details:hover { border-color: light-dark(#909094, #8A8A90); }
+[data-testid="stExpander"] summary { padding: 16px 20px; background: none; }
+[data-testid="stExpander"] summary p { font-size: 1.125rem; font-weight: 700; }
+[data-testid="stExpanderDetails"] { padding: 18px 20px 24px; }
+/* Key numbers look the same in a block of our own and in Streamlit's metrics. */
+.figures { display: flex; flex-wrap: wrap; gap: 20px 40px; }
+.figures .value, [data-testid="stMetricValue"] {
+  font-size: 2.25rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.figures .label {
+  font-size: 0.9375rem; margin-top: 4px; max-width: 15rem; color: light-dark(#606066, #AAAAAA);
+}
+@media (max-width: 640px) {
+  .figures { gap: 16px 24px; }
+  .figures .value, [data-testid="stMetricValue"] { font-size: 1.625rem; }
+  [data-testid="stExpander"] summary { padding: 14px; }
+  [data-testid="stExpanderDetails"] { padding: 14px 14px 18px; }
+}
 /* Chosen drivers are quiet chips: solid red is kept for the open tab. */
 [data-tag] {
   background: light-dark(#EDEAE7, #303037) !important;
@@ -118,3 +134,13 @@ def favourite_rows(table: pd.DataFrame, marked: pd.Series, column: str | None = 
         ),
         axis=None,
     )
+
+
+def figures(facts: list[tuple[str, str]]) -> str:
+    """Key numbers in a row, each large with the words that explain it beneath."""
+    cells = "".join(
+        f'<div><div class="value">{html.escape(value)}</div>'
+        f'<div class="label">{html.escape(label)}</div></div>'
+        for value, label in facts
+    )
+    return f'<div class="figures">{cells}</div>'
