@@ -30,7 +30,7 @@ def laps_led_text(summary: analysis.RaceSummary) -> str:
 
 
 def running_order(race: races.Race, summary: analysis.RaceSummary) -> list[str]:
-    st.header("How did the running order change?")
+    st.header("Running order")
     if text := laps_led_text(summary):
         st.markdown(text)
     highlight = st.multiselect(
@@ -41,7 +41,6 @@ def running_order(race: races.Race, summary: analysis.RaceSummary) -> list[str]:
     )
     positions = analysis.lap_positions(race.laps)
     show(analysis.position_figure(positions, race.drivers, race.driver_styles, highlight))
-    st.caption("Position at the end of each lap, from the order drivers crossed the timing line.")
     return highlight
 
 
@@ -69,16 +68,14 @@ def winning_margin(gaps: pd.DataFrame, order: list[str], penalties: pd.DataFrame
 
 
 def gaps_section(race: races.Race, highlight: list[str]) -> None:
-    st.header("How far behind the leader was everyone?")
+    st.header("Gap to the leader")
     gaps = analysis.gap_to_leader(race.laps)
     if text := winning_margin(gaps, race.order, conditions.penalties(race.messages)):
         st.markdown(text)
     neutralised = analysis.neutralised_laps(race.laps)
     show(analysis.gap_figure(gaps, race.drivers, race.driver_styles, highlight, neutralised))
-    caption = "The gap to the leader each time a driver crossed the timing line."
     if any(neutralised.values()):
-        caption += " Shaded laps ran behind the safety car (SC) or the virtual safety car (VSC)."
-    st.caption(caption)
+        st.caption("Shaded laps ran behind the safety car (SC) or the virtual safety car (VSC).")
 
 
 def move_text(moved: float) -> str:
@@ -140,7 +137,6 @@ def standings_frame(
 
 
 def championship_section(race: races.Race, season: seasons.Season | None) -> None:
-    st.header("What did it mean for the championship?")
     if season is None or race.round_number not in season.completed_rounds:
         st.info("Championship standings aren't available for this race yet.")
         return
@@ -201,7 +197,6 @@ def weather_text(summary: dict, by_lap: bool = True) -> str:
 
 
 def conditions_section(race: races.Race) -> None:
-    st.header("What were the conditions?")
     by_lap = race.session in races.RACES
     if by_lap:
         frame, x = conditions.weather_by_lap(race.weather, race.laps), "LapNumber"
@@ -255,7 +250,6 @@ def penalties_table(race: races.Race, penalties: pd.DataFrame) -> pd.DataFrame:
 
 
 def race_control_section(race: races.Race) -> None:
-    st.header("What did race control decide?")
     table = conditions.race_control(race.messages)
     if table.empty:
         st.info("Race control messages aren't available for this session.")
@@ -307,7 +301,6 @@ def race_control_section(race: races.Race) -> None:
 
 
 def team_radio_section(race: races.Race) -> None:
-    st.header("What was said on team radio?")
     clips = conditions.radio_by_lap(race.radio, race.laps)
     if clips.empty:
         st.info("Team radio isn't available for this session.")
@@ -355,14 +348,13 @@ def overview_tab(
         st.info("Lap timing isn't available for this session.")
         return
     highlight = running_order(race, summary)
-    st.divider()
     gaps_section(race, highlight)
-    st.divider()
     if race.session == races.RACE:
-        championship_section(race, season)
-        st.divider()
-    conditions_section(race)
-    st.divider()
-    race_control_section(race)
-    st.divider()
-    team_radio_section(race)
+        with st.expander("Championship after this race"):
+            championship_section(race, season)
+    with st.expander("Weather"):
+        conditions_section(race)
+    with st.expander("Penalties and race control"):
+        race_control_section(race)
+    with st.expander("Team radio"):
+        team_radio_section(race)

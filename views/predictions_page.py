@@ -356,11 +356,16 @@ def render() -> None:
         raced = set(table.dropna(subset=["Position"])["Year"])
         return next((index for index, year in enumerate(years) if year in raced), 0)
 
-    year = st.sidebar.selectbox(
-        "Season", years, index=initial("predictions_season", choose_year), key="predictions_season"
+    row = st.container(horizontal=True)
+    year = row.selectbox(
+        "Season",
+        years,
+        index=initial("predictions_season", choose_year),
+        key="predictions_season",
+        width=120,
     )
     season = data.season(year, bundle_version)
-    pick_favourite(sorted(season.results["Driver"].unique().tolist()))
+    pick_favourite(row, sorted(season.results["Driver"].unique().tolist()))
     season_record(season, table)
 
     rounds = predictions.season_record(table, year)["Round"].tolist()

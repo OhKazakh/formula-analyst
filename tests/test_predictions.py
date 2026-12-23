@@ -175,4 +175,4 @@ def test_the_review_opens_on_the_last_season_raced(monkeypatch):
     app = AppTest.from_function(page, default_timeout=60).run()
 
     assert not app.exception
-    assert app.sidebar.selectbox(key="predictions_season").value == 2026
+    assert app.selectbox(key="predictions_season").value == 2026

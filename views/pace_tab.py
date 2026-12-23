@@ -9,8 +9,7 @@ SECONDS = st.column_config.NumberColumn(format="%.3f")
 
 
 def driver_pace(race: races.Race, clean: pd.DataFrame) -> None:
-    period = "race" if race.session in races.RACES else "session"
-    st.header(f"How did each driver's pace change over the {period}?")
+    st.header("Lap times")
     drivers = st.multiselect(
         "Drivers",
         race.drivers,
@@ -56,7 +55,7 @@ def driver_pace(race: races.Race, clean: pd.DataFrame) -> None:
 
 
 def team_pace(race: races.Race) -> None:
-    st.header("Which teams were quickest?")
+    st.header("Team pace")
     pace = analysis.team_pace(race.laps)
     if pace.empty:
         st.info("This race has no representative laps to compare.")
@@ -87,7 +86,6 @@ def team_pace(race: races.Race) -> None:
 
 
 def lap_distribution(race: races.Race) -> None:
-    st.header("How consistent was each driver?")
     drivers = st.multiselect(
         "Drivers",
         race.drivers,
@@ -110,7 +108,6 @@ def lap_distribution(race: races.Race) -> None:
 
 
 def sectors_section(race: races.Race) -> None:
-    st.header("Who was quickest in each sector?")
     has_sectors = sectors.has_sectors(race.laps)
     leaders = sectors.sector_leaders(race.laps) if has_sectors else pd.DataFrame()
     if leaders.empty:
@@ -157,7 +154,6 @@ def sectors_section(race: races.Race) -> None:
 
 
 def speed_profile_section(race: races.Race) -> None:
-    st.header("Who ran low drag, and who ran downforce?")
     traces = {driver: race.trace(driver) for driver in race.drivers}
     profile = sectors.speed_profile(race.laps, traces, race.corners)
     if race.corners.empty or profile.empty:
@@ -180,17 +176,16 @@ def speed_profile_section(race: races.Race) -> None:
 
 def practice_pace_tab(race: races.Race, clean: pd.DataFrame) -> None:
     driver_pace(race, clean)
-    st.divider()
-    lap_distribution(race)
+    with st.expander("Consistency"):
+        lap_distribution(race)
 
 
 def pace_tab(race: races.Race, clean: pd.DataFrame) -> None:
     driver_pace(race, clean)
-    st.divider()
     team_pace(race)
-    st.divider()
-    lap_distribution(race)
-    st.divider()
-    sectors_section(race)
-    st.divider()
-    speed_profile_section(race)
+    with st.expander("Consistency"):
+        lap_distribution(race)
+    with st.expander("Sectors"):
+        sectors_section(race)
+    with st.expander("Top speed and cornering"):
+        speed_profile_section(race)

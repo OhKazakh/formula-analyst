@@ -27,9 +27,6 @@ def lap_summary(race: races.Race, timed: dict[str, pd.Series]) -> pd.DataFrame:
 
 
 def corners_section(race: races.Race, traces: dict[str, pd.DataFrame]) -> None:
-    if race.corners.empty or len(traces) != 2:
-        return
-    st.header("Corner by corner")
     table = telemetry.corner_comparison(traces, race.corners)
     config = {"Difference": st.column_config.NumberColumn(format="%+.0f km/h")}
     for driver in traces:
@@ -50,7 +47,7 @@ def track_map_section(
 ) -> None:
     if race.track.empty:
         return
-    st.header("Where on the lap?")
+    st.header("Track map")
     options = [f"{driver} speed" for driver in traces]
     if "Gear" in telemetry.channels(traces):
         options += [f"{driver} gears" for driver in traces]
@@ -79,7 +76,7 @@ def track_map_section(
 
 
 def telemetry_tab(race: races.Race) -> None:
-    st.header("How do two drivers compare on their fastest lap?")
+    st.header("Fastest laps compared")
     if not race.drivers:
         st.info("No drivers are classified in this session.")
         return
@@ -138,5 +135,7 @@ def telemetry_tab(race: races.Race) -> None:
             "a second, so short brake taps can be missed."
         )
 
-    corners_section(race, traces)
     track_map_section(race, traces, first, second)
+    if len(traces) == 2 and not race.corners.empty:
+        with st.expander("Corner by corner"):
+            corners_section(race, traces)

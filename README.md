@@ -71,6 +71,6 @@ ruff check .
 
 ## Credits
 
-Timing data comes from FastF1 up to October 2026 and from OpenF1 since, results and standings from the [Jolpica F1 API](https://github.com/jolpica/jolpica-f1), and circuit corners from the MultiViewer circuit API through FastF1. Teams are shown by colour and initials; no team or series logos are used. [Titillium Web](https://fonts.google.com/specimen/Titillium+Web) is used under the SIL Open Font License. This is an unofficial, non-commercial project and isn't affiliated with any racing series or its rights holders.
+Timing data comes from FastF1 up to October 2026 and from OpenF1 since, results and standings from the [Jolpica F1 API](https://github.com/jolpica/jolpica-f1), and circuit corners from the MultiViewer circuit API through FastF1. Teams are shown by colour and initials; no team or series logos are used. [Archivo](https://fonts.google.com/specimen/Archivo) is used under the SIL Open Font License. This is an unofficial, non-commercial project and isn't affiliated with any racing series or its rights holders.
 
 The code is released under the [MIT License](LICENSE). The licence covers the code only, not F1 data, names or marks: see [NOTICE.md](NOTICE.md).

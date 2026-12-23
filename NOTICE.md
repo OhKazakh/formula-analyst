@@ -21,7 +21,7 @@ F1, FORMULA 1, FORMULA ONE, GRAND PRIX and related marks are trademarks of Formu
 
 ## Fonts
 
-[Titillium Web](https://fonts.google.com/specimen/Titillium+Web) is used under the SIL Open Font License (`static/fonts/OFL.txt`).
+[Archivo](https://fonts.google.com/specimen/Archivo) is used under the SIL Open Font License (`static/fonts/OFL.txt`).
 
 ## Removal requests
 

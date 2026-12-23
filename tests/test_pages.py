@@ -108,7 +108,7 @@ def test_race_control_keeps_the_lap_column_in_a_race():
 def test_practice_pace_is_over_the_session():
     app = open_session(2024, "italian-grand-prix", "practice-1", "pace")
 
-    assert app.header[0].value == "How did each driver's pace change over the session?"
+    assert app.header[0].value == "Lap times"
 
 
 @pytest.mark.parametrize("tab", ["sectors", "telemetry"])

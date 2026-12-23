@@ -9,7 +9,7 @@ from views.loading import loading
 from views.state import favourite
 
 TEMPLATE = Path(__file__).with_name("replay.html")
-HEIGHT = 600
+HEIGHT = 660
 
 
 def replay_tab(race: races.Race, bundle_version: str) -> None:
@@ -30,7 +30,7 @@ def replay_tab(race: races.Race, bundle_version: str) -> None:
     page = TEMPLATE.read_text().replace("/*DATA*/", payload).replace("/*HEIGHT*/", str(HEIGHT))
     st.iframe(page, height=HEIGHT + 8)
     st.caption(
-        "Press play, pick a speed or drag the bar. 1× plays a race minute every second. "
+        "Press play, pick a speed or drag the bar. 20× plays a race minute in three seconds. "
         "Positions within a lap are estimated from lap times and the winner's fastest-lap speed "
         "profile, gaps are measured at the same point on track, and the order is the order on "
         "track, before any penalties."

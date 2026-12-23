@@ -420,6 +420,7 @@ def position_figure(
         line = line_style(styles, driver, width=2.5 if bold else 1.5)
         if not emphasis:
             line["color"] = NEUTRAL
+            line["dash"] = "solid"
         add_line(
             figure,
             line,
@@ -508,6 +509,7 @@ def gap_figure(
         line = line_style(styles, driver, width=2.5 if highlighted and emphasis else 1.5)
         if not emphasis:
             line["color"] = NEUTRAL
+            line["dash"] = "solid"
         add_line(
             figure,
             line,

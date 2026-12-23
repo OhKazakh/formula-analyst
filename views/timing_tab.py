@@ -137,7 +137,7 @@ def lap_summary(standing: pd.DataFrame, lap: int, total: int) -> str:
 
 
 def tower_section(race: races.Race, season: seasons.Season | None) -> None:
-    st.header("Where was everyone after each lap?")
+    st.header("Order after each lap")
     total = int(race.laps.dropna(subset=["Time"])["LapNumber"].max())
     lap = (
         st.slider("After lap", 1, total, total, key=race_key(race, "tower_lap"))
@@ -224,7 +224,6 @@ def lap_table(race: races.Race, drivers: list[str]) -> tuple[pd.DataFrame, pd.Da
 
 
 def lap_by_lap(race: races.Race) -> None:
-    st.header("How did their lap times compare, lap by lap?")
     chosen = favourite()
     drivers = st.multiselect(
         "Drivers",
@@ -263,5 +262,5 @@ def timing_tab(race: races.Race, season: seasons.Season | None) -> None:
         st.info("Lap timing isn't available for this session.")
         return
     tower_section(race, season)
-    st.divider()
-    lap_by_lap(race)
+    with st.expander("Compare lap times"):
+        lap_by_lap(race)

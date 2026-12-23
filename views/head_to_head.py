@@ -151,7 +151,7 @@ def render() -> None:
         return years.index(wanted) if wanted in years else 0
 
     picker = "h2h_season"
-    year = st.sidebar.selectbox("Season", years, index=initial(picker, choose_year), key=picker)
+    year = st.selectbox("Season", years, index=initial(picker, choose_year), key=picker, width=120)
     season = data.season(year, bundle_version)
     standings = championship.standings(season.results, season.completed_rounds[-1])
     drivers = standings["Driver"].tolist()
