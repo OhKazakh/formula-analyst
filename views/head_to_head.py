@@ -4,30 +4,51 @@ import pandas as pd
 import streamlit as st
 
 from src import championship, head_to_head, seasons
-from views import data, theme
+from src.charts import FALLBACK_COLOR, rgb
+from views import data, logos, theme
 from views.links import requested, requested_int
+from views.ruler import pick_season
 from views.state import driver_code, favourite, initial, remembered_season
 from views.text import plural, surname
 
 STYLE = f"""<style>
-.h2h {{ display: flex; flex-direction: column; gap: 8px; }}
-.h2h-row {{
-  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px;
-  background: {theme.SURFACE}; border-radius: 10px; padding: 10px 16px;
+.h2h {{ container-type: inline-size; font-variant-numeric: tabular-nums; }}
+.h2h-names {{
+  display: grid; grid-template-columns: 1fr 1fr; border-radius: 16px; overflow: hidden;
 }}
-.h2h-row .value {{ font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }}
+.h2h-side {{ padding: 28px 32px; min-width: 0; display: flex; flex-direction: column; }}
+.h2h-side:last-child {{ text-align: right; }}
+.h2h-side .name {{
+  font-size: clamp(22px, 5.4cqi, 60px); font-weight: 800; line-height: 1; letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}}
+.h2h-side .team {{ font-size: 16px; margin-top: 8px; }}
+.h2h-side .points {{
+  font-size: clamp(48px, 12cqi, 128px); font-weight: 800; line-height: 0.9;
+  letter-spacing: -0.04em; margin-top: auto; padding-top: 32px;
+}}
+.h2h-row {{ padding: 18px 0 0; }}
+.h2h-row .line {{
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; gap: 12px;
+}}
+.h2h-row .value {{ font-size: 28px; font-weight: 700; white-space: nowrap; }}
 .h2h-row .value:last-child {{ text-align: right; }}
-.h2h-row .label {{
-  text-align: center; font-size: 14px; color: {theme.SECONDARY_TEXT}; max-width: 220px;
-}}
-.h2h-row.names .value {{ font-size: 18px; }}
-@media (max-width: 640px) {{
-  .h2h-row {{ padding: 8px 10px; gap: 8px; }}
-  .h2h-row .value {{ font-size: 19px; }}
-  .h2h-row.names .value {{ font-size: 15px; }}
-  .h2h-row .label {{ font-size: 12px; max-width: 120px; }}
+.h2h-row .label {{ text-align: center; font-size: 15px; color: {theme.SECONDARY_TEXT}; }}
+.h2h-row .bars {{ display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 6px; }}
+.h2h-row .half {{ height: 10px; background: {theme.SURFACE}; display: flex; }}
+.h2h-row .half:first-child {{ justify-content: flex-end; border-radius: 5px 0 0 5px; }}
+.h2h-row .half:last-child {{ border-radius: 0 5px 5px 0; }}
+.h2h-row .bar {{ border-radius: inherit; box-shadow: inset 0 0 0 1px {theme.SECONDARY_TEXT}; }}
+@container (max-width: 640px) {{
+  .h2h-side {{ padding: 20px 16px; }}
+  .h2h-side .team {{ font-size: 13px; }}
+  .h2h-row .value {{ font-size: 20px; }}
+  .h2h-row .label {{ font-size: 13px; }}
 }}
 </style>"""
+# The gap in seconds that fills a side of its bar.
+FULL_QUALI_GAP = 0.5
+FULL_PACE_GAP = 1.0
 
 
 @st.cache_data(show_spinner=False, max_entries=64)
@@ -47,27 +68,68 @@ def quicker_by(gap: float | None, decimals: int) -> tuple[str, str]:
     return (text, "") if gap < 0 else ("", text)
 
 
-def scoreboard(summary: head_to_head.Summary, names: tuple[str, str]) -> str:
+def gap_shares(gap: float | None, full: float) -> tuple[float, float]:
+    size = min(abs(gap or 0) / full, 1)
+    return (size, 0) if (gap or 0) < 0 else (0, size)
+
+
+def count_shares(first: float, second: float) -> tuple[float, float]:
+    total = first + second
+    return (first / total, second / total) if total else (0, 0)
+
+
+def side_colors(first: str, second: str) -> tuple[str, str]:
+    """Teammates share a colour, so the second one gets a pale version of it."""
+    if first != second or not first.startswith("#"):
+        return first, second
+    pale = "".join(f"{round(channel * 0.35 + 255 * 0.65):02X}" for channel in rgb(second))
+    return first, f"#{pale}"
+
+
+def scoreboard(
+    summary: head_to_head.Summary,
+    names: tuple[str, str],
+    teams: tuple[str, str],
+    colors: tuple[str, str],
+) -> str:
+    tiles = [logos.tile(color) for color in side_colors(*colors)]
+    sides = "".join(
+        f'<div class="h2h-side" style="background:{fill};color:{ink}">'
+        f'<div class="name">{html.escape(name)}</div><div class="team">{html.escape(team)}</div>'
+        f'<div class="points">{points:g}</div><div class="team">points</div></div>'
+        for name, team, points, (fill, ink) in zip(names, teams, summary.points, tiles, strict=True)
+    )
     pace_label = "Race pace, quicker by"
     if summary.pace_races:
         pace_label += f" (median of {plural(summary.pace_races, 'race')})"
     rows = [
-        ("Qualified ahead", *map(str, summary.quali)),
-        ("Qualifying, quicker by (median)", *quicker_by(summary.quali_gap, 3)),
-        ("Finished ahead", *map(str, summary.races)),
-        (pace_label, *quicker_by(summary.pace, 2)),
-        ("Points", *(f"{points:g}" for points in summary.points)),
+        ("Qualified ahead", map(str, summary.quali), count_shares(*summary.quali)),
+        (
+            "Qualifying, quicker by (median)",
+            quicker_by(summary.quali_gap, 3),
+            gap_shares(summary.quali_gap, FULL_QUALI_GAP),
+        ),
+        ("Finished ahead", map(str, summary.races), count_shares(*summary.races)),
+        (pace_label, quicker_by(summary.pace, 2), gap_shares(summary.pace, FULL_PACE_GAP)),
     ]
-    cells = [
-        '<div class="h2h-row names">'
-        f'<span class="value">{html.escape(names[0])}</span><span class="label">vs</span>'
-        f'<span class="value">{html.escape(names[1])}</span></div>'
-    ] + [
-        f'<div class="h2h-row"><span class="value">{left}</span>'
-        f'<span class="label">{label}</span><span class="value">{right}</span></div>'
-        for label, left, right in rows
-    ]
-    return f'{STYLE}<div class="h2h">{"".join(cells)}</div>'
+    cells = ""
+    for label, (left, right), shares in rows:
+        bars = "".join(
+            '<div class="half">'
+            + (
+                f'<div class="bar" style="width:{share:.0%};background:{fill}"></div>'
+                if share
+                else ""
+            )
+            + "</div>"
+            for share, (fill, _) in zip(shares, tiles, strict=True)
+        )
+        cells += (
+            f'<div class="h2h-row"><div class="line"><span class="value">{left}</span>'
+            f'<span class="label">{label}</span><span class="value">{right}</span></div>'
+            f'<div class="bars">{bars}</div></div>'
+        )
+    return f'{STYLE}<div class="h2h"><div class="h2h-names">{sides}</div>{cells}</div>'
 
 
 def context_line(summary: head_to_head.Summary, names: tuple[str, str], year: int) -> str:
@@ -151,7 +213,7 @@ def render() -> None:
         return years.index(wanted) if wanted in years else 0
 
     picker = "h2h_season"
-    year = st.selectbox("Season", years, index=initial(picker, choose_year), key=picker, width=120)
+    year = pick_season(picker, years, choose_year)
     season = data.season(year, bundle_version)
     standings = championship.standings(season.results, season.completed_rounds[-1])
     drivers = standings["Driver"].tolist()
@@ -187,7 +249,12 @@ def render() -> None:
 
     st.markdown(context_line(summary, pair, year))
     if summary.shared:
-        st.html(scoreboard(summary, pair))
+        teams = standings.set_index("Driver")["Team"]
+        colors = tuple(
+            season.driver_styles.get(code, {}).get("color", FALLBACK_COLOR)
+            for code in (first, second)
+        )
+        st.html(scoreboard(summary, pair, (teams[first], teams[second]), colors))
         note = (
             "Qualifying counts the Grands Prix both set a classified position in, and the gap "
             "is from the last part both reached. Finishes count only races both were classified "

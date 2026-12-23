@@ -53,6 +53,15 @@ CIRCUITS = {
     "Yas Marina": "Yas Marina",
     "Zandvoort": "Zandvoort",
 }
+# The schedule names some places by district, and Sepang by the race it stood in for.
+CITIES = {
+    "Marina Bay": "Singapore",
+    "Miami Gardens": "Miami",
+    "Monte Carlo": "Monaco",
+    "Yas Island": "Abu Dhabi",
+    "Yas Marina": "Abu Dhabi",
+}
+COUNTRIES = {"Abu Dhabi": "United Arab Emirates", "Great Britain": "United Kingdom"}
 # Races on a different layout of their circuit, whose lap times don't compare with the others.
 OTHER_LAYOUTS = {(2020, "Sakhir Grand Prix"): "Run on the much shorter Outer Loop"}
 
@@ -66,13 +75,39 @@ def held(loaded: Iterable[seasons.Season]) -> pd.DataFrame:
             (results["Session"] == races.RACE) & (results["Position"] == 1) & results["Classified"]
         ]
         frames.append(
-            season.schedule[["Round", "EventName", "Location"]]
+            season.schedule.reindex(columns=["Round", "EventName", "Location", "Country"])
             .merge(won[["Round", "Name", "Team", "Grid"]], on="Round")
             .assign(Year=season.year)
         )
     everything = pd.concat(frames, ignore_index=True)
     circuit = everything["Location"].map(CIRCUITS).fillna(everything["Location"])
     return everything.assign(Circuit=circuit).sort_values(["Year", "Round"], ignore_index=True)
+
+
+def place(location: str, country: str | None) -> tuple[str, str]:
+    """The city and country to show for a location in the schedule."""
+    if location == "Kuala Lumpur":
+        return location, "Malaysia"
+    country = country if isinstance(country, str) else ""
+    return CITIES.get(location, location), COUNTRIES.get(country, country)
+
+
+def latest_map(
+    winners: pd.DataFrame, circuit: str, root: Path = races.DATA_DIR
+) -> races.Race | None:
+    """The newest saved race with the usual layout's outline, and its corners if any has them."""
+    here = winners[winners["Circuit"] == circuit]
+    unnumbered = None
+    saved = races.saved_races(root).set_index(["Year", "Round"])["Path"]
+    for row in here.iloc[::-1].itertuples():
+        if (row.Year, row.EventName) in OTHER_LAYOUTS or (row.Year, row.Round) not in saved.index:
+            continue
+        race = races.read_race(saved[(row.Year, row.Round)])
+        if not race.track.empty and not race.corners.empty:
+            return race
+        if unnumbered is None and not race.track.empty:
+            unnumbered = race
+    return unnumbered
 
 
 def race_facts(path: Path) -> dict:

@@ -1,21 +1,26 @@
-const STEP = 44; // The width of a tick in the CSS.
 const SETTLE = 300; // Wait for the ruler to rest, so passing a race doesn't load it.
 
 // Streamlit calls this again on every rerun, on the same elements.
 export default function ({ data, parentElement, setStateValue }) {
   const strip = parentElement.querySelector(".strip");
-  strip.send = (event) => setStateValue("event", event);
+  strip.send = (value) => setStateValue("value", value);
   const season = JSON.stringify(data.stops);
   if (strip.season === season) return;
   strip.season = season;
   strip.watcher?.disconnect();
 
   const { stops } = data;
+  const step = data.compact ? 64 : 44;
+  const ruler = parentElement.querySelector(".ruler");
+  ruler.classList.toggle("compact", data.compact);
+  ruler.style.setProperty("--tick", `${step}px`);
+  ruler.querySelector(".caption").textContent = data.name;
+  strip.setAttribute("aria-label", data.name);
   const round = parentElement.querySelector(".round");
   const name = parentElement.querySelector(".name");
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const clamp = (index) => Math.max(0, Math.min(stops.length - 1, index));
-  let shown = clamp(stops.findIndex((stop) => stop.event === data.event));
+  let shown = clamp(stops.findIndex((stop) => stop.value === data.value));
   let sent = shown;
   let target = shown;
   let held = false;
@@ -27,7 +32,7 @@ export default function ({ data, parentElement, setStateValue }) {
     ...stops.map((stop) => {
       const tick = document.createElement("div");
       tick.className = "tick";
-      tick.textContent = stop.round;
+      tick.textContent = stop.tick;
       return tick;
     }),
   );
@@ -39,11 +44,11 @@ export default function ({ data, parentElement, setStateValue }) {
     strip.children[index].classList.add("on");
     shown = index;
     const stop = stops[index];
-    round.textContent = stop.round;
+    round.textContent = stop.tick;
     name.textContent = stop.label;
     strip.parentElement.style.setProperty("--marker", stop.color);
     strip.setAttribute("aria-valuenow", index + 1);
-    strip.setAttribute("aria-valuetext", `Round ${stop.round}, ${stop.event}`);
+    strip.setAttribute("aria-valuetext", stop.spoken);
   }
 
   function settle() {
@@ -53,17 +58,17 @@ export default function ({ data, parentElement, setStateValue }) {
       target = shown;
       if (shown === sent) return;
       sent = shown;
-      strip.send(stops[shown].event);
+      strip.send(stops[shown].value);
     }, SETTLE);
   }
 
   function go(index) {
     target = clamp(index);
-    strip.scrollTo({ left: target * STEP, behavior: calm.matches ? "auto" : "smooth" });
+    strip.scrollTo({ left: target * step, behavior: calm.matches ? "auto" : "smooth" });
   }
 
   strip.onscroll = () => {
-    const index = clamp(Math.round(strip.scrollLeft / STEP));
+    const index = clamp(Math.round(strip.scrollLeft / step));
     if (index !== shown) show(index);
     settle();
   };
@@ -114,11 +119,11 @@ export default function ({ data, parentElement, setStateValue }) {
     if (moved) return;
     const box = strip.getBoundingClientRect();
     const fromCentre = event.clientX - box.left - box.width / 2;
-    go(Math.round((strip.scrollLeft + fromCentre) / STEP));
+    go(Math.round((strip.scrollLeft + fromCentre) / step));
   };
 
   show(shown);
   // The strip has no width until it is laid out, and turning a phone changes it.
-  strip.watcher = new ResizeObserver(() => (strip.scrollLeft = target * STEP));
+  strip.watcher = new ResizeObserver(() => (strip.scrollLeft = target * step));
   strip.watcher.observe(strip);
 }

@@ -89,8 +89,14 @@ def test_the_page_opens_from_a_link(slug, title):
 
     assert not app.exception
     assert app.selectbox[0].value == title
-    assert {metric.label for metric in app.metric} == {
-        "Pole-to-win rate",
-        "Races with a safety car",
-        "Usual pit stops",
-    }
+    header = "".join(block.proto.body for block in app.get("html"))
+    assert f"<h1>{title}</h1>" in header
+    assert "won from pole" in header
+
+
+def test_a_map_keeps_its_corner_numbers_when_the_newest_race_has_none():
+    held = circuits.held(seasons.load_season(year) for year in seasons.saved_seasons())
+
+    # The 2026 Monaco race was saved without corners.
+    assert not circuits.latest_map(held, "Monaco").corners.empty
+    assert circuits.place("Kuala Lumpur", "Malaysia") == ("Kuala Lumpur", "Malaysia")

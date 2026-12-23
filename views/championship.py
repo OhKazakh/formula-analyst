@@ -4,10 +4,12 @@ from dataclasses import dataclass
 import pandas as pd
 import streamlit as st
 
-from src import championship, countdown, seasons
-from views import data, logos, recap, theme
+from src import championship, countdown, races, seasons
+from src.charts import FALLBACK_COLOR
+from views import data, hero, logos, recap, theme
 from views.compare import compare_view
 from views.links import requested, requested_int
+from views.ruler import pick_round, pick_season, round_stops
 from views.state import (
     favourite,
     initial,
@@ -419,7 +421,8 @@ def show_outlook(race: TitleRace, colors: dict[str, str], marked: pd.Series) -> 
     )
     paths = title_paths(race)
     if paths:
-        st.markdown("\n".join(f"- {path}" for path in paths))
+        with st.expander("Who can still win it", icon=":material/emoji_events:"):
+            st.markdown("\n".join(f"- {path}" for path in paths))
 
 
 def drivers_view(season: seasons.Season, after: int, colors: dict[str, str]) -> None:
@@ -538,6 +541,43 @@ def show_countdown(newest: int, years: list[int], bundle_version: str) -> None:
     st.info(countdown.countdown_text(opener, winner, now), icon=":material/timer:")
 
 
+def leader_header(season: seasons.Season, after: int, colors: dict[str, str]) -> None:
+    table = championship.standings(season.results, after)
+    leader = table.iloc[0]
+    last = int(season.schedule["Round"].max())
+    results = season.results[season.results["Round"] <= after]
+    won = results[(results["Session"] == races.RACE) & (results["Position"] == 1)]
+    wins = int((won["Driver"] == leader["Driver"]).sum())
+    facts = []
+    if len(table) > 1:
+        gap = leader["Points"] - table["Points"].iloc[1]
+        facts.append((f"+{gap:g}", f"points over {surname(table['Name'].iloc[1])}"))
+    facts.append((str(wins), "Grand Prix win" if wins == 1 else "Grand Prix wins"))
+    teams = championship.team_standings(season.team_standings, after)
+    if not teams.empty:
+        facts.append(
+            (teams["Team"].iloc[0], "won the teams' title" if after == last else "lead the teams")
+        )
+    facts.append((str(last - after), "round to go" if last - after == 1 else "rounds to go"))
+    places = [
+        hero.place(
+            ("Champion" if after == last else "Leader") if index == 0 else f"P{index + 1}",
+            row.Name,
+            row.Team if index == 0 else f"{row.Points:g} points",
+            colors.get(row.Team, FALLBACK_COLOR),
+            row.Team,
+        )
+        for index, row in enumerate(table.head(3).itertuples())
+    ]
+    total = (
+        f'<div class="aside total"><div class="value">{leader["Points"]:g}</div>'
+        '<div class="label">points</div></div>'
+    )
+    details = f"After round {after} of {last} · {season.event_name(after)}"
+    color = colors.get(leader["Team"], FALLBACK_COLOR)
+    hero.show(f"{season.year} Championship", details, color, places, facts, total)
+
+
 def requested_view() -> str | None:
     return {label.lower(): label for label in VIEWS}.get(requested("view"))
 
@@ -564,12 +604,13 @@ def render() -> None:
 
     picker = "championship_season"
     row = st.container(horizontal=True)
-    year = row.selectbox("Season", years, index=initial(picker, choose_year), key=picker, width=120)
+    with row:
+        year = pick_season(picker, years, choose_year)
     season: seasons.Season = data.season(year, bundle_version)
     rounds = season.completed_rounds
-    st.title(f"{year} Championship")
     show_countdown(years[0], years, bundle_version)
     if not rounds:
+        st.title(f"{year} Championship")
         st.info("No races have been run this season yet.")
         return
 
@@ -580,21 +621,14 @@ def render() -> None:
         wanted = remembered_round(year) or requested_round
         return wanted if wanted in rounds else rounds[-1]
 
-    after = (
-        st.select_slider(
-            "Standings after",
-            options=rounds,
-            value=initial(slider, choose_round),
-            format_func=lambda r: f"Round {r} · {season.event_name(r)}",
-            key=slider,
-        )
-        if len(rounds) > 1
-        else rounds[0]
-    )
+    run = season.schedule[season.schedule["Round"].isin(rounds)].sort_values("Round")
+    stops = round_stops(run, season)
+    after = pick_round(slider, "Standings after", stops, run["Round"].tolist(), choose_round)
     remember(year, after)
     drivers = championship.standings(season.results, after)["Driver"].tolist()
     liked = pick_favourite(row, drivers)
     colors = championship.team_colors(season.results, season.driver_styles)
+    leader_header(season, after, colors)
     recap.download_button(season, after, colors)
 
     view = initial(

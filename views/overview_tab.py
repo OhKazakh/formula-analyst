@@ -182,18 +182,21 @@ def championship_section(race: races.Race, season: seasons.Season | None) -> Non
     )
 
 
-def weather_text(summary: dict, by_lap: bool = True) -> str:
-    text = (
-        f"Track {summary['track_start']:.0f} °C at the start and {summary['track_end']:.0f} °C "
-        f"at the finish, air {summary['air_start']:.0f} °C, humidity {summary['humidity']:.0f}% "
-        f"and wind up to {summary['wind']:.1f} m/s."
-    )
+def weather_facts(summary: dict, by_lap: bool = True) -> list[tuple[str, str]]:
     rain = summary["rain"]
     if not rain:
-        return f"{text} No rain."
-    if by_lap:
-        return f"{text} Rain on {lap_ranges(rain)}."
-    return f"{text} It rained for {plural(len(rain), 'minute')}."
+        wet = ("Dry", "no rain")
+    elif by_lap:
+        wet = (plural(len(rain), "lap"), f"of rain, on {lap_ranges(rain)}")
+    else:
+        wet = (plural(len(rain), "minute"), "of rain")
+    return [
+        wet,
+        (f"{summary['track_start']:.0f}° → {summary['track_end']:.0f}°", "track, start to finish"),
+        (f"{summary['air_start']:.0f}°", "air at the start"),
+        (f"{summary['humidity']:.0f}%", "humidity"),
+        (f"{summary['wind']:.1f} m/s", "strongest wind"),
+    ]
 
 
 def conditions_section(race: races.Race) -> None:
@@ -205,17 +208,16 @@ def conditions_section(race: races.Race) -> None:
     if frame.empty:
         st.info("Weather data isn't available for this session.")
         return
-    st.markdown(weather_text(conditions.weather_summary(frame, x), by_lap))
+    st.html(theme.figures(weather_facts(conditions.weather_summary(frame, x), by_lap)))
     show(conditions.weather_figure(frame, x))
 
 
-def decisions_text(counts: pd.Series) -> str:
-    parts = [
-        plural(int(counts[kind]), one, many)
+def decision_facts(counts: pd.Series) -> list[tuple[str, str]]:
+    return [
+        (str(counts[kind]), one if counts[kind] == 1 else many)
         for kind, (one, many) in DECISIONS.items()
         if counts.get(kind, 0)
     ]
-    return f"{listing(parts)}." if parts else "No penalties or investigations."
 
 
 def track_limits_text(limits: pd.DataFrame) -> str:
@@ -255,7 +257,10 @@ def race_control_section(race: races.Race) -> None:
         st.info("Race control messages aren't available for this session.")
         return
     counts = table["Type"].value_counts()
-    st.markdown(decisions_text(counts))
+    if facts := decision_facts(counts):
+        st.html(theme.figures(facts))
+    else:
+        st.markdown("No penalties or investigations.")
     penalties = conditions.penalties(race.messages)
     if not penalties.empty:
         decided = penalties_table(race, penalties)
@@ -350,11 +355,11 @@ def overview_tab(
     highlight = running_order(race, summary)
     gaps_section(race, highlight)
     if race.session == races.RACE:
-        with st.expander("Championship after this race"):
+        with st.expander("Championship after this race", icon=":material/trophy:"):
             championship_section(race, season)
-    with st.expander("Weather"):
+    with st.expander("Weather", icon=":material/partly_cloudy_day:"):
         conditions_section(race)
-    with st.expander("Penalties and race control"):
+    with st.expander("Penalties and race control", icon=":material/flag:"):
         race_control_section(race)
-    with st.expander("Team radio"):
+    with st.expander("Team radio", icon=":material/headset_mic:"):
         team_radio_section(race)

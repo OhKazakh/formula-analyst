@@ -56,7 +56,7 @@ jobs:
 
           at = AppTest.from_file("/app/app.py", default_timeout=120).run()
           assert not at.exception, at.exception
-          print(at.title[0].value)
+          print(at.tabs[0].label)
           EOF
       - if: failure()
         run: docker compose logs

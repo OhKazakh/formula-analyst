@@ -2,7 +2,7 @@ import pandas as pd
 from streamlit.testing.v1 import AppTest
 
 from src import seasons
-from views import data
+from views import championship, data
 
 
 def page():
@@ -21,8 +21,9 @@ def test_opens_on_the_last_season_raced_before_the_new_one_starts(monkeypatch):
     app = AppTest.from_function(page, default_timeout=60).run()
 
     assert not app.exception
-    assert [title.value for title in app.title] == ["2025 Championship"]
-    app.selectbox(key="championship_season").set_value(2026).run()
+    assert any("<h1>2025 Championship</h1>" in block.proto.body for block in app.get("html"))
+    monkeypatch.setattr(championship, "pick_season", lambda key, years, choose: 2026)
+    app.run()
     assert [title.value for title in app.title] == ["2026 Championship"]
 
 
