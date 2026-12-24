@@ -61,6 +61,14 @@ python -m src.sync --sessions
 
 `python -m src.sync --help` lists the other options.
 
+## Model answers as JSON
+
+`python -m scripts.export_api` writes the models' answers as static JSON to `site/v1/` (`--data` and `--out` change the paths): `index.json` lists every season and round and the next race, and each round has `prediction.json`, `tyres.json` and `strategy.json` where the data supports them, plus `title.json` per season. Every file carries a `schema_version`. The Pages workflow runs it and publishes the result at `https://ohkazakh.github.io/formula-analyst/v1/`.
+
+## Bluesky post
+
+`python -m scripts.post_race` builds a summary post and card for the latest race and saves them to `bluesky-post/`. It only posts for real when the repo variable `BLUESKY_POST` is `1` and `BLUESKY_HANDLE` and `BLUESKY_APP_PASSWORD` are set; otherwise it's a dry run. `--race YEAR EVENT` dry-runs any race. Posted races are recorded in `posted.json` in the data repo so none goes out twice.
+
 ## Development
 
 ```bash
