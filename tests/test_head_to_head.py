@@ -146,3 +146,34 @@ def test_the_page_opens_from_a_link(query, expected):
 
     assert not app.exception
     assert any(expected in text.value for text in app.markdown)
+
+
+def pages():
+    import streamlit as st
+
+    from views import circuits_page, head_to_head
+
+    if st.session_state.get("elsewhere"):
+        circuits_page.render()
+    else:
+        head_to_head.render()
+
+
+def test_the_chosen_drivers_are_kept_when_you_leave_the_page():
+    app = AppTest.from_function(pages, default_timeout=120)
+    app.query_params.update({"season": "2021", "a": "HAM", "b": "VER"})
+    app.run()
+    app.selectbox(key="h2h_a-2021").select("LEC").run()
+    app.selectbox(key="h2h_b-2021").select("SAI").run()
+    app.session_state["elsewhere"] = True
+    app.run()
+    app.session_state["elsewhere"] = False
+    app.run()
+
+    chosen = [app.selectbox(key=f"h2h_{side}-2021") for side in "ab"]
+    assert not app.exception
+    assert [box.value for box in chosen] == ["LEC", "SAI"]
+    # Picking again right after coming back has to stick too.
+    chosen[0].select("NOR").run()
+    assert app.selectbox(key="h2h_a-2021").value == "NOR"
+    assert app.selectbox(key="h2h_b-2021").value == "SAI"

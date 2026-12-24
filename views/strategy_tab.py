@@ -1,7 +1,7 @@
 import pandas as pd
 import streamlit as st
 
-from src import analysis, degradation, races, strategy
+from src import analysis, degradation, ideal_lap, races, strategy
 from src.charts import FALLBACK_COLOR
 from views import data, tyres
 from views.data import show
@@ -236,6 +236,12 @@ def simulator_section(race: races.Race, bundle_version: str) -> None:
     if race.year < degradation.FIRST_SEASON:
         st.info("The strategy simulator uses the tyre model, which covers 2019 onwards.")
         return
+    if race.laps["Compound"].isin(ideal_lap.WET_TYRES).any():
+        st.info(
+            "Cars used wet-weather tyres in this race, and the simulator only knows how dry "
+            "tyres wear."
+        )
+        return
     curves = race_curves(race, bundle_version)
     offsets = strategy.compound_offsets(race.laps, race.total_laps, list(degradation.DRY_COMPOUNDS))
     if curves.empty or len(offsets) < 2:
@@ -258,17 +264,32 @@ def simulator_section(race: races.Race, bundle_version: str) -> None:
     best = plans[0]
     text = f"The model's fastest plan is {describe(best)}."
     winner = race.order[0] if race.order else None
-    if winner:
+    red_flagged = race.laps["TrackStatus"].fillna("").astype(str).str.contains(analysis.RED_FLAG)
+    if winner and red_flagged.any():
+        text += (
+            f" {winner}'s winning strategy isn't compared, because the race was red-flagged, "
+            "when tyres can be changed without a pit stop."
+        )
+    elif winner:
         actual = strategy.driver_plan(race.laps, winner)
         actual_time = strategy.plan_time(actual, curves, offsets, race.total_laps, loss)
         if actual_time is not None:
             behind = actual_time - best.time
-            text += (
-                f" {winner}'s winning strategy matches it."
-                if behind < 0.05
-                else f" {winner}'s winning strategy comes out {behind:.1f} s slower in the "
-                "same model."
-            )
+            if actual == (best.compounds, best.pit_laps):
+                text += f" {winner}'s winning strategy matches it."
+            elif abs(behind) < 0.05:
+                text += f" {winner}'s winning strategy comes out level with it in the same model."
+            elif behind > 0:
+                text += (
+                    f" {winner}'s winning strategy comes out {behind:.1f} s slower in the "
+                    "same model."
+                )
+            else:
+                text += (
+                    f" {winner}'s winning strategy comes out {-behind:.1f} s faster in the same "
+                    "model. It isn't among the plans compared, which stop once or twice and never "
+                    "run a tyre for longer than the wear curve reaches."
+                )
     st.markdown(text)
     shown = plans[:SHOWN_PLANS]
     st.dataframe(

@@ -103,6 +103,8 @@ def notes(row) -> str:
         parts.append("Red flag")
     if (row.Year, row.EventName) in circuits.OTHER_LAYOUTS:
         parts.append(circuits.OTHER_LAYOUTS[(row.Year, row.EventName)])
+    if (row.Year, row.EventName) in circuits.BEHIND_SAFETY_CAR:
+        parts.append(circuits.BEHIND_SAFETY_CAR[(row.Year, row.EventName)])
     if pd.isna(row.Stops):
         parts.append("No lap timing saved")
     return " · ".join(parts)

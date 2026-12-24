@@ -108,6 +108,8 @@ def message_type(category: str, message: str) -> str:
     text = message.upper()
     if any(word in text for word in ("INVESTIGATION", "NOTED", "REVIEWED", "NO FURTHER ACTION")):
         return "Investigation"
+    if "PENALTY SERVED" in text:
+        return "Other"
     if "PENALTY" in text:
         return "Penalty"
     if "TRACK LIMITS" in text or "DELETED" in text:
@@ -130,7 +132,7 @@ def race_control(messages: pd.DataFrame) -> pd.DataFrame:
     ]
     table = pd.DataFrame({"Lap": messages["Lap"], "Type": types, "Message": messages["Message"]})
     blue = table["Message"].str.contains("blue flag", case=False)
-    return table[~blue].reset_index(drop=True)
+    return table[~blue | (table["Type"] == "Penalty")].reset_index(drop=True)
 
 
 def _penalty_name(text: str) -> str:

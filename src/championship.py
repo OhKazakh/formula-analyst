@@ -35,11 +35,20 @@ def remaining_points(schedule: pd.DataFrame, year: int, after_round: int, cars: 
     return sum(max_round_points(year, bool(sprint), cars) for sprint in remaining["Sprint"])
 
 
-# The most a rival can still score while someone else takes the top places every round.
+# The most a rival can still score while someone else takes the top places every round,
+# which can include the fastest-lap point.
 def runner_up_points(schedule: pd.DataFrame, year: int, after_round: int, cars: int = 1) -> int:
     remaining = schedule[schedule["Round"] > after_round]
     places = slice(cars, 2 * cars)
-    return sum(round_points(year, bool(sprint), places) for sprint in remaining["Sprint"])
+    return sum(
+        round_points(year, bool(sprint), places, fastest_lap=True) for sprint in remaining["Sprint"]
+    )
+
+
+# Winning everything that's left except the fastest-lap points, which a rival can take.
+def winning_points(schedule: pd.DataFrame, year: int, after_round: int, cars: int = 1) -> int:
+    remaining = schedule[schedule["Round"] > after_round]
+    return sum(round_points(year, bool(sprint), slice(0, cars)) for sprint in remaining["Sprint"])
 
 
 def standings(results: pd.DataFrame, after_round: int) -> pd.DataFrame:
@@ -100,10 +109,27 @@ def penalties(official: pd.DataFrame, results: pd.DataFrame, after_round: int) -
     return {team: float(points) for team, points in difference.items() if points}
 
 
-def title_contenders(table: pd.DataFrame, remaining: int) -> pd.DataFrame:
-    leader = table["Points"].max()
+def title_contenders(table: pd.DataFrame, remaining: int, races: int) -> pd.DataFrame:
+    leader = table.loc[table["Points"].idxmax()]
     maximum = table["Points"] + remaining
-    return table.assign(Maximum=maximum, CanWin=maximum >= leader)
+    # A tie on points goes to whoever has more wins.
+    tie = (maximum == leader["Points"]) & (table["Wins"] + races >= leader["Wins"])
+    return table.assign(Maximum=maximum, CanWin=(maximum > leader["Points"]) | tie)
+
+
+def contenders_after(
+    table: pd.DataFrame, schedule: pd.DataFrame, year: int, after_round: int, cars: int = 1
+) -> pd.DataFrame:
+    remaining = remaining_points(schedule, year, after_round, cars)
+    return title_contenders(table, remaining, int((schedule["Round"] > after_round).sum()))
+
+
+def title_decided(
+    table: pd.DataFrame, schedule: pd.DataFrame, year: int, after_round: int, cars: int = 1
+) -> bool:
+    if schedule["Round"].max() <= after_round:
+        return True
+    return int(contenders_after(table, schedule, year, after_round, cars)["CanWin"].sum()) == 1
 
 
 def title_outlook(
@@ -119,14 +145,15 @@ def title_outlook(
     `tables` holds the standings after every round up to `after_round`, best first.
     """
     remaining = remaining_points(schedule, year, after_round, cars)
-    outlook = title_contenders(tables[after_round], remaining).reset_index(drop=True)
+    outlook = contenders_after(tables[after_round], schedule, year, after_round, cars)
+    outlook = outlook.reset_index(drop=True)
     leader = outlook["Points"].iloc[0]
     outlook["Gap"] = leader - outlook["Points"]
     finished = schedule["Round"].max() <= after_round
-    contenders = int(outlook["CanWin"].sum())
+    decided = title_decided(tables[after_round], schedule, year, after_round, cars)
 
     status = ["In the fight" if can_win else "Out" for can_win in outlook["CanWin"]]
-    status[0] = "Champion" if finished or contenders == 1 else "Leader"
+    status[0] = "Champion" if decided else "Leader"
     outlook["Status"] = ["" if finished and index else label for index, label in enumerate(status)]
     # Points are whole numbers from here on, so finishing ahead takes one more than the gap.
     fighting = outlook["Status"] == "In the fight"
@@ -137,11 +164,12 @@ def title_outlook(
     outlook["Short"] = (leader - outlook["Maximum"]).where(outlook["Status"] == "Out")
 
     chasing = runner_up_points(schedule, year, after_round, cars)
+    winning = winning_points(schedule, year, after_round, cars)
     control, blockers = [], []
     for index, points in enumerate(outlook["Points"]):
         rivals = (outlook["Points"] + chasing).drop(index)
         best = rivals.idxmax() if len(rivals) else None
-        blocked = best is not None and rivals[best] >= points + remaining
+        blocked = best is not None and rivals[best] >= points + winning
         control.append(not blocked)
         blockers.append(outlook.loc[best, key] if blocked else None)
     outlook["InControl"] = control
@@ -174,10 +202,22 @@ def clinch_next(
         index: float(gap - after_next)
         for index, gap in outlook.loc[outlook["Status"] == "In the fight", "Gap"].items()
     }
+    if not after_next:
+        for index, gap in gains.items():
+            if _leader_wins_tie(outlook, index, sprint, cars):
+                gains[index] = gap // 1 + 1
     # The leader can outscore a rival there by at most a full round's points.
     if any(-gain >= swing for gain in gains.values()):
         return None
     return gains
+
+
+def _leader_wins_tie(outlook: pd.DataFrame, index: int, sprint: bool, cars: int) -> bool:
+    """Whether the leader has more wins than a rival who draws level at the last race."""
+    # A driver level on points who wins the last race pulls ahead, unless a sprint offsets it.
+    no_win = cars == 1 and not sprint and not outlook.loc[index, "Gap"]
+    wins = outlook.loc[index, "Wins"] + (0 if no_win else 1)
+    return bool(outlook["Wins"].iloc[0] > wins)
 
 
 SIMULATIONS = 10_000
@@ -254,11 +294,9 @@ def _eliminated(
 ) -> dict[str, int]:
     out: dict[str, int] = {}
     for round_number, table in sorted(tables.items()):
-        leader = table["Points"].max()
-        remaining = remaining_points(schedule, year, round_number, cars)
-        for name, points in zip(table[key], table["Points"], strict=True):
-            if name not in out and points + remaining < leader:
-                out[name] = round_number
+        contenders = contenders_after(table, schedule, year, round_number, cars)
+        for name in contenders.loc[~contenders["CanWin"], key]:
+            out.setdefault(name, round_number)
     return out
 
 
@@ -271,10 +309,8 @@ def _clinched(
     cars: int,
 ) -> int | None:
     for round_number, table in sorted(tables.items()):
-        remaining = remaining_points(schedule, year, round_number, cars)
-        rivals = table[table[key] != champion]["Points"]
-        points = table.loc[table[key] == champion, "Points"]
-        if not points.empty and (rivals.empty or rivals.max() + remaining < points.iloc[0]):
+        contenders = contenders_after(table, schedule, year, round_number, cars)
+        if contenders.loc[contenders["CanWin"], key].tolist() == [champion]:
             return round_number
     return None
 

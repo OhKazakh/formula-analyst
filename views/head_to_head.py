@@ -49,6 +49,8 @@ STYLE = f"""<style>
 # The gap in seconds that fills a side of its bar.
 FULL_QUALI_GAP = 0.5
 FULL_PACE_GAP = 1.0
+# Streamlit drops the pickers' state when you leave the page, so the pair is kept here.
+PAIR = "shared:h2h"
 
 
 @st.cache_data(show_spinner=False, max_entries=64)
@@ -178,8 +180,16 @@ def round_table(table: pd.DataFrame, codes: tuple[str, str]) -> pd.DataFrame:
     )
 
 
+def remember_pair(year: int) -> None:
+    st.session_state[f"{PAIR}-{year}"] = tuple(
+        st.session_state[f"h2h_{side}-{year}"] for side in "ab"
+    )
+
+
 def default_pair(season: seasons.Season, drivers: list[str], year: int) -> tuple[str, str]:
-    """The link's drivers, else the favourite against their main teammate, else the top two."""
+    """The pair last picked, else the link's, else the favourite and teammate, else the top two."""
+    if picked := st.session_state.get(f"{PAIR}-{year}"):
+        return picked
     linked = requested_int("season") == year
     first = driver_code(requested("a")) if linked else ""
     second = driver_code(requested("b")) if linked else ""
@@ -219,7 +229,7 @@ def render() -> None:
     drivers = standings["Driver"].tolist()
     names = standings.set_index("Driver")["Name"]
 
-    defaults = initial(f"h2h_defaults-{year}", lambda: default_pair(season, drivers, year), year)
+    defaults = initial(f"h2h_a-{year}", lambda: default_pair(season, drivers, year), year)
     left, right = st.columns(2)
     first = left.selectbox(
         "Driver",
@@ -227,6 +237,8 @@ def render() -> None:
         index=drivers.index(defaults[0]),
         format_func=names.get,
         key=f"h2h_a-{year}",
+        on_change=remember_pair,
+        args=(year,),
     )
     second = right.selectbox(
         "Against",
@@ -234,6 +246,8 @@ def render() -> None:
         index=drivers.index(defaults[1]),
         format_func=names.get,
         key=f"h2h_b-{year}",
+        on_change=remember_pair,
+        args=(year,),
     )
     st.query_params.from_dict({"season": str(year), "a": first, "b": second})
     if first == second:
@@ -256,7 +270,7 @@ def render() -> None:
         )
         st.html(scoreboard(summary, pair, (teams[first], teams[second]), colors))
         note = (
-            "Qualifying counts the Grands Prix both set a classified position in, and the gap "
+            "Qualifying counts the Grands Prix both set a time in, and the gap "
             "is from the last part both reached. Finishes count only races both were classified "
             "in"
         )

@@ -3,6 +3,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from src import circuits, seasons
+from views import circuits_page
 
 
 @pytest.fixture(scope="module")
@@ -70,6 +71,25 @@ def test_usual_stops_uses_what_there_is():
 
     assert circuits.usual_stops(history) == 3
     assert circuits.usual_stops(history.iloc[:0]) is None
+
+
+def test_a_few_drops_do_not_make_a_race_wet(winners):
+    sochi = circuits.history(winners, "Sochi Autodrom").set_index("Year")["Wet"]
+
+    # One rain sample in 2019; in 2021 the field ended the race on intermediates.
+    assert sochi.to_dict() == {2018: False, 2019: False, 2020: False, 2021: True}
+
+
+def test_a_race_run_only_behind_the_safety_car_counts_as_one(winners):
+    table = circuits.history(winners, "Spa-Francorchamps")
+    row = table[table["Year"] == 2021].iloc[0]
+
+    # It rained throughout, though the saved laps don't know the tyres.
+    assert row["Wet"]
+    assert row["SafetyCar"]
+    assert pd.isna(row["SafetyCarLaps"])
+    assert ("7 of 9", "races with a safety car") in circuits_page.key_numbers(table)
+    assert "Ran only behind the safety car" in circuits_page.notes(row)
 
 
 def page():

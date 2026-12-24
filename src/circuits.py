@@ -64,6 +64,9 @@ CITIES = {
 COUNTRIES = {"Abu Dhabi": "United Arab Emirates", "Great Britain": "United Kingdom"}
 # Races on a different layout of their circuit, whose lap times don't compare with the others.
 OTHER_LAYOUTS = {(2020, "Sakhir Grand Prix"): "Run on the much shorter Outer Loop"}
+# Its saved laps have no safety car status, so they can't show this.
+BEHIND_SAFETY_CAR = {(2021, "Belgian Grand Prix"): "Ran only behind the safety car"}
+WET_SHARE = 0.25  # a race on dry tyres was wet if it rained for at least this much of it
 
 
 def held(loaded: Iterable[seasons.Season]) -> pd.DataFrame:
@@ -110,6 +113,15 @@ def latest_map(
     return unnumbered
 
 
+def wet_race(race: races.Race) -> bool:
+    """Whether anyone used wet-weather tyres, or it rained for long: a few drops don't count."""
+    if race.laps["Compound"].isin(ideal_lap.WET_TYRES).any():
+        return True
+    return "Rainfall" in race.weather and bool(
+        race.weather["Rainfall"].astype(bool).mean() >= WET_SHARE
+    )
+
+
 def race_facts(path: Path) -> dict:
     """What one saved race's laps say about it."""
     race = races.read_race(path)
@@ -120,12 +132,13 @@ def race_facts(path: Path) -> dict:
     completed = laps.groupby("Driver")["LapNumber"].max()
     finishers = completed[completed >= completed.max() * 0.9].index
     fastest = summary.fastest
+    untimed = (race.year, race.event) in BEHIND_SAFETY_CAR
     return {
-        "SafetyCar": bool(neutral["SC"]),
-        "SafetyCarLaps": len(neutral["SC"]),
+        "SafetyCar": untimed or bool(neutral["SC"]),
+        "SafetyCarLaps": None if untimed else len(neutral["SC"]),
         "VirtualSafetyCar": bool(neutral["VSC"]),
         "RedFlag": summary.red_flag,
-        "Wet": ideal_lap.wet(race.weather, laps),
+        "Wet": wet_race(race),
         "Stops": float(stops.reindex(finishers, fill_value=0).median()),
         "FastestLap": None if fastest is None else fastest.time.total_seconds(),
         "FastestDriver": None if fastest is None else fastest.driver,

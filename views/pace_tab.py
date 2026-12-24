@@ -5,6 +5,8 @@ from src import analysis, races, sectors
 from views.data import show
 from views.state import favourite, race_key, with_favourite
 
+MIN_QUICK_SHARE = 0.5  # with fewer of its laps near the pace, a team is judged on its best ones
+CLEAR_SHARE = 0.75  # below this, no team is named quickest
 SECONDS = st.column_config.NumberColumn(format="%.3f")
 
 
@@ -54,20 +56,23 @@ def driver_pace(race: races.Race, clean: pd.DataFrame) -> None:
     show(analysis.pace_figure(laps, drivers, race.driver_styles, column))
 
 
-def team_pace(race: races.Race) -> None:
+def team_pace(race: races.Race, clean: pd.DataFrame) -> None:
     st.header("Team pace")
-    pace = analysis.team_pace(race.laps)
+    quick = analysis.quick_laps(race.laps)
+    share = quick.groupby("Team").size() / clean.groupby("Team").size()
+    quick = quick[quick["Team"].map(share) >= MIN_QUICK_SHARE]
+    pace = analysis.team_pace(quick)
     if pace.empty:
-        st.info("This race has no representative laps to compare.")
+        st.info("This race has too few representative laps near the fastest to compare teams.")
         return
-    if len(pace) > 1:
+    if len(pace) > 1 and share[pace["Team"].iloc[:2]].min() >= CLEAR_SHARE:
         st.markdown(
             f"**{pace['Team'].iloc[0]}** were quickest, {pace['Gap'].iloc[1]:.3f} s a lap "
             f"faster than {pace['Team'].iloc[1]}."
         )
     chart, table = st.columns([2, 1])
     with chart:
-        show(analysis.team_pace_figure(race.laps, race.driver_styles))
+        show(analysis.team_pace_figure(quick, race.driver_styles))
     table.dataframe(
         pd.DataFrame(
             {
@@ -81,7 +86,8 @@ def team_pace(race: races.Race) -> None:
     )
     st.caption(
         "Racing laps within 107% of the fastest, without pit laps, safety car periods or "
-        "inaccurate laps. Teams are ordered by their median lap time."
+        "inaccurate laps. Teams are ordered by their median lap time, leaving out any with "
+        "fewer than half their racing laps in that range."
     )
 
 
@@ -182,7 +188,7 @@ def practice_pace_tab(race: races.Race, clean: pd.DataFrame) -> None:
 
 def pace_tab(race: races.Race, clean: pd.DataFrame) -> None:
     driver_pace(race, clean)
-    team_pace(race)
+    team_pace(race, clean)
     with st.expander("Consistency"):
         lap_distribution(race)
     with st.expander("Sectors"):

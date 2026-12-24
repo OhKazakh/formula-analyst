@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src import teammates
+from src import head_to_head, seasons, teammates
 
 
 def result(round_number, driver, position, points, session="Race", classified=True):
@@ -93,3 +93,15 @@ def test_a_stand_in_is_a_pairing_of_its_own(results, qualifying):
     assert rounds == {("AAA", "BBB"): 3, ("CCC", "AAA"): 1}
     # Neither has a qualifying time for that round.
     assert table["Gap"].isna().tolist() == [False, True]
+
+
+def test_qualifying_without_a_time_is_not_a_lost_head_to_head():
+    season = seasons.load_season(2023)
+    qualifying = teammates.season_qualifying(2023)
+    table = teammates.head_to_head(season.results, qualifying, season.completed_rounds[-1])
+    albon = table.set_index("Driver").loc["ALB"]
+    pair = head_to_head.summarise(head_to_head.rounds(season, qualifying, {}, "ALB", "SAR"))
+
+    # Sargeant set no time in three sessions, and was still classified 20th.
+    assert (albon["QualiAhead"], albon["QualiBehind"]) == (19, 0)
+    assert pair.quali == (19, 0)

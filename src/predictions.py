@@ -167,8 +167,22 @@ def season_record(predictions: pd.DataFrame, year: int) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=RECORD_COLUMNS)
 
 
+def non_starters(results: pd.DataFrame) -> pd.Series:
+    # Some who "withdrew" raced most of the distance; those who never started have no grid slot.
+    withdrew = results["Status"].eq("Withdrew") & results["Grid"].eq(0)
+    return results["Status"].eq("Did not start") | withdrew
+
+
 def load_predictions(root: Path = races.DATA_DIR) -> pd.DataFrame:
-    return races.read_optional(model_dir(root) / "predictions.parquet", PREDICTION_COLUMNS)
+    """The saved predictions, without the last places the results give drivers who didn't start."""
+    table = races.read_optional(model_dir(root) / "predictions.parquet", PREDICTION_COLUMNS)
+    if table.empty:
+        return table
+    key = ["Year", "Round", "Driver"]
+    results = all_race_results(root)
+    absent = pd.MultiIndex.from_frame(results.loc[non_starters(results), key])
+    missed = pd.MultiIndex.from_frame(table[key]).isin(absent)
+    return table.assign(Position=table["Position"].mask(missed))
 
 
 def load_metrics(root: Path = races.DATA_DIR) -> dict:
