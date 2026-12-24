@@ -52,11 +52,6 @@ header a:hover { text-decoration: underline; }
 .hero p { margin: 1.25rem 0 2rem; font-size: 1.25rem; }
 .track { width: 100%; height: auto; }
 
-@media (prefers-reduced-motion: no-preference) {
-  .lap { stroke-dasharray: 1; animation: lap 2.4s ease-in-out both; }
-  @keyframes lap { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-}
-
 .feature {
   display: grid;
   grid-template-columns: 1fr 2fr;
