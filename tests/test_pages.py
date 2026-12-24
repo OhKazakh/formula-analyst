@@ -298,5 +298,3 @@ def test_sectors_leave_out_deleted_laps():
 
     best = app.dataframe[1].value.set_index("Driver")
     assert best.loc["PIA", "Fastest lap"] == "1:05.048"
-
-
