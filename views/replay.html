@@ -45,6 +45,11 @@ html, body { margin: 0; background: transparent; color: var(--text); font-family
 .driver .facts b { color: var(--text); }
 .driver .facts .name { padding: 3px 8px; border-radius: 6px; margin-right: 6px; }
 canvas { flex: 1; min-height: 0; width: 100%; display: block; }
+/* The 3D track is drawn under the map, which keeps the cars, labels and pointer. */
+#ground { position: absolute; pointer-events: none; }
+#ground[hidden], #solid[hidden] { display: none; }
+#map { position: relative; }
+#map.solid { touch-action: pan-y; }
 .controls { display: flex; align-items: center; gap: 10px; padding-top: 6px; flex-wrap: wrap; }
 .speeds, .jumps { display: flex; gap: 4px; }
 .jumps button { width: 30px; padding: 0; display: grid; place-items: center; }
@@ -153,10 +158,12 @@ input[type=range]:focus-visible { outline: 2px solid var(--red); outline-offset:
       <div class="chips"><div class="chip" id="status" role="status" hidden></div><div class="chip" id="leader"></div></div>
     </div>
     <div class="latest" id="latest"></div>
+    <canvas id="ground" aria-hidden="true" hidden></canvas>
     <canvas id="map" role="img" aria-label="Track map with every car's position"></canvas>
     <div class="card" id="card" hidden></div>
     <div class="driver">
       <div class="facts" id="facts"></div>
+      <button id="solid" aria-pressed="false" title="Drag the map to turn it" hidden>3D</button>
       <button id="zoom" aria-pressed="false">Zoom in</button>
     </div>
     <div class="timeline">
@@ -263,11 +270,17 @@ for (let i = 1; i < track.length; i++) {
 const length = along[along.length - 1];
 function pointAt(progress) {
   const target = ((progress % 1) + 1) % 1 * length;
-  return [interp(target, along, xs), interp(target, along, ys)];
+  return [interp(target, along, xs), interp(target, along, ys), interp(target, along, zs)];
 }
+// Heights are evenly spaced round the lap, in metres above the track's lowest point.
+const heights = DATA.heights || [0, 0];
 const xs = track.map(p => p[0]), ys = track.map(p => p[1]);
+const zs = along.map(at => interp(at / length, heights.map((_, i) => i / (heights.length - 1)), heights));
 const bounds = {minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys)};
 
+// Corner labels sit beside the track, so they take the height of its nearest point.
+const cornerHeight = (x, y) => zs[track.reduce((best, p, i) =>
+  Math.hypot(p[0] - x, p[1] - y) < Math.hypot(track[best][0] - x, track[best][1] - y) ? i : best, 0)];
 const middle = [(bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2];
 
 let picked = cars.some(car => car.code === DATA.favourite) ? DATA.favourite : null;
@@ -288,6 +301,7 @@ function resize() {
                          (height - 2 * pad) / (bounds.maxY - bounds.minY || 1));
   view = {scale, left: (width - scale * (bounds.maxX - bounds.minX)) / 2,
           top: (height - scale * (bounds.maxY - bounds.minY)) / 2};
+  if (solid) solid.resize();
   dirty = true;
 }
 // Track coordinates point north, the canvas counts down from the top.
@@ -297,6 +311,7 @@ const ZOOM = 3;
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 let zoomed = false, camera = null;
 const screen = point => {
+  if (solid) return solid.project(point);
   const [x, y] = flat(point);
   return [canvas.clientWidth / 2 + (x - camera.x) * camera.zoom, canvas.clientHeight / 2 + (y - camera.y) * camera.zoom];
 };
@@ -312,6 +327,76 @@ function moveCamera(states) {
   const settled = Math.abs(goal.zoom - camera.zoom) < 0.01 && Math.hypot(goal.x - camera.x, goal.y - camera.y) < 0.3;
   if (settled) camera = goal;
   return !settled;
+}
+
+// The 3D track. Three.js is only loaded once someone asks for it.
+const TALLER = 3; // real climbs barely show at this size, so they are drawn this much taller
+const ground = document.getElementById("ground"), turn = {angle: -0.5, tilt: 0.65};
+let solid = null, built = null;
+async function buildSolid() {
+  const THREE = await import(new URL("app/static/three-0.188.0.min.js", document.baseURI));
+  const renderer = new THREE.WebGLRenderer({canvas: ground, antialias: true, alpha: true});
+  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(35, 1, 10, 100000);
+  const size = Math.hypot(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
+  const place = ([x, y, z]) => [x - middle[0], z * TALLER, middle[1] - y];
+  // Joins two lines of points that run round the lap side by side.
+  const strip = (left, right, material) => {
+    const shape = new THREE.BufferGeometry(), index = [];
+    shape.setAttribute("position", new THREE.Float32BufferAttribute(left.flatMap((p, i) => [...p, ...right[i]]), 3));
+    for (let i = 0; i < 2 * left.length - 2; i += 2) index.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+    shape.setIndex(index);
+    const mesh = new THREE.Mesh(shape, new THREE.MeshBasicMaterial({side: THREE.DoubleSide, ...material}));
+    scene.add(mesh);
+    return mesh;
+  };
+  const points = track.map((p, i) => place([...p, zs[i]]));
+  const edge = (offset, lift) => points.map(([x, y, z], i) => {
+    const before = points[i ? i - 1 : points.length - 2], after = points[i < points.length - 1 ? i + 1 : 1];
+    const dx = after[0] - before[0], dz = after[2] - before[2], reach = offset * size / Math.hypot(dx, dz);
+    return [x - dz * reach, y + lift * size, z + dx * reach];
+  });
+  const flatten = line => line.map(([x, , z]) => [x, 0, z]);
+  const see = {transparent: true, depthWrite: false};
+  const walls = [-1, 1].map(side => strip(edge(side * 0.012, 0), flatten(edge(side * 0.012, 0)), {...see, opacity: 0.3}));
+  const kerb = strip(edge(-0.012, 0), edge(0.012, 0));
+  const road = strip(edge(-0.009, 0.001), edge(0.009, 0.001));
+  const paint = strip(edge(-0.004, 0.002), edge(0.004, 0.002));
+  const spot = new THREE.Vector3();
+  return {
+    resize() {
+      Object.assign(ground.style, {left: `${canvas.offsetLeft}px`, top: `${canvas.offsetTop}px`});
+      renderer.setPixelRatio(window.devicePixelRatio || 1);
+      renderer.setSize(canvas.clientWidth, canvas.clientHeight);
+      eye.aspect = canvas.clientWidth / canvas.clientHeight;
+      eye.updateProjectionMatrix();
+    },
+    project(point) {
+      spot.set(...place([point[0], point[1], point[2] || 0])).project(eye);
+      if (spot.z > 1) return [-9999, -9999]; // behind the viewer
+      return [(spot.x + 1) / 2 * canvas.clientWidth, (1 - spot.y) / 2 * canvas.clientHeight];
+    },
+    // Looks at the same spot as the flat map does, so zooming and following work alike.
+    aim(states) {
+      const x = (camera.x - view.left) / view.scale + bounds.minX, y = bounds.maxY - (camera.y - view.top) / view.scale;
+      const followed = states.find(item => item.car.code === picked) || states[0];
+      const share = (camera.zoom - 1) / (ZOOM - 1), centre = (Math.max(...zs) / 2) * (1 - share);
+      const [px, py, pz] = place([x, y, centre + share * pointAt(drawnAt(followed.car))[2]]);
+      const away = size * 1.1 * Math.max(1, 1.5 / eye.aspect) / camera.zoom, level = away * Math.cos(turn.tilt);
+      eye.position.set(px + level * Math.sin(turn.angle), py + away * Math.sin(turn.tilt), pz + level * Math.cos(turn.angle));
+      eye.lookAt(px, py, pz);
+      eye.updateMatrixWorld();
+    },
+    draw(phase, leader) {
+      const border = css(!phase ? "--kerb" : phase === "RED" ? "--stopped" : "--caution");
+      [kerb, ...walls].forEach(mesh => mesh.material.color.set(border));
+      road.material.color.set(css("--road"));
+      paint.visible = leader.state.running;
+      paint.material.color.set(leader.car.color);
+      const at = (leader.car.now % 1) * length;
+      paint.geometry.setDrawRange(0, 6 * along.filter(value => value < at).length);
+      renderer.render(scene, eye);
+    },
+  };
 }
 
 function shape(kind, x, y, size) {
@@ -354,18 +439,21 @@ function drawMap(states) {
   context.clearRect(0, 0, width, height);
   context.lineJoin = context.lineCap = "round";
   const wide = 1 + (camera.zoom - 1) * 0.6, phase = phaseAt(time);
-  line(track, css(!phase ? "--kerb" : phase === "RED" ? "--stopped" : "--caution"), 13 * wide + 4);
-  line(track, css("--road"), 13 * wide);
-  // The leader paints the lap it is on.
   const leader = states[0];
-  if (leader.state.running) {
-    const at = (leader.car.now % 1) * length;
-    const covered = track.filter((point, i) => along[i] < at);
-    line([...covered, pointAt(leader.car.now)], leader.car.color, 5 * wide);
+  if (solid) { solid.aim(states); solid.draw(phase, leader); }
+  else {
+    line(track, css(!phase ? "--kerb" : phase === "RED" ? "--stopped" : "--caution"), 13 * wide + 4);
+    line(track, css("--road"), 13 * wide);
+    // The leader paints the lap it is on.
+    if (leader.state.running) {
+      const at = (leader.car.now % 1) * length;
+      const covered = track.filter((point, i) => along[i] < at);
+      line([...covered, pointAt(leader.car.now)], leader.car.color, 5 * wide);
+    }
   }
 
   // The start and finish line, across the track.
-  const [x0, y0] = screen(track[0]), [x1, y1] = screen(track[Math.min(3, track.length - 1)]);
+  const [x0, y0] = screen(pointAt(0)), [x1, y1] = screen(pointAt(3 / track.length));
   const angle = Math.atan2(y1 - y0, x1 - x0) + Math.PI / 2;
   context.strokeStyle = css("--text");
   context.lineWidth = 4;
@@ -389,7 +477,7 @@ function drawMap(states) {
   context.font = "12px 'Archivo', sans-serif";
   context.textAlign = "center";
   context.fillStyle = css("--muted");
-  DATA.corners.forEach(([x, y, label]) => { const [px, py] = screen([x, y]); context.fillText(label, px, py + 4); });
+  DATA.corners.forEach(([x, y, label]) => { const [px, py] = screen([x, y, cornerHeight(x, y)]); context.fillText(label, px, py + 4); });
 
   // Leaders last, so they sit on top.
   const shown = states.filter(item => item.state.running);
@@ -491,7 +579,15 @@ function drawDriver(states) {
 // Pointing at a car, or tapping it, shows how it is doing.
 let pointer = null;
 const card = document.getElementById("card");
-const point = event => { pointer = [event.offsetX, event.offsetY]; dirty = true; };
+const point = event => {
+  dirty = true;
+  if (solid && event.type === "pointermove" && event.buttons) {
+    turn.angle -= event.movementX * 0.008;
+    turn.tilt = Math.max(0.2, Math.min(1.5, turn.tilt + event.movementY * 0.006));
+    pointer = null;
+  } else pointer = [event.offsetX, event.offsetY];
+  if (solid && event.type === "pointerdown") canvas.setPointerCapture(event.pointerId);
+};
 canvas.addEventListener("pointermove", point);
 canvas.addEventListener("pointerdown", point);
 canvas.addEventListener("pointerleave", event => { if (event.pointerType === "mouse") { pointer = null; dirty = true; } });
@@ -613,6 +709,24 @@ document.getElementById("zoom").addEventListener("click", event => {
   zoomed = !zoomed;
   select(event.currentTarget, zoomed);
   dirty = true;
+});
+const solidButton = document.getElementById("solid");
+solidButton.hidden = !DATA.heights;
+solidButton.addEventListener("click", async () => {
+  solidButton.disabled = true;
+  try {
+    built ||= await buildSolid();
+    solid = solid ? null : built;
+  } catch (error) {
+    console.error(error);
+    solidButton.textContent = "3D won't run here";
+    return;
+  }
+  solidButton.disabled = false;
+  select(solidButton, Boolean(solid));
+  ground.hidden = !solid;
+  canvas.classList.toggle("solid", Boolean(solid));
+  resize();
 });
 document.addEventListener("keydown", event => {
   if (event.target.closest("input")) return;

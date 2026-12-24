@@ -10,6 +10,10 @@ from views.state import favourite
 
 TEMPLATE = Path(__file__).with_name("replay.html")
 HEIGHT = 740
+# Metres above each track's lowest point, at even steps round the lap from the timing line:
+# the median of the five quickest drivers' best 2025 qualifying laps, from OpenF1's car positions.
+# shortcut: Spa only, add a track by measuring it the same way once the 3D map is kept.
+HEIGHTS = json.loads(Path(__file__).with_name("elevation.json").read_text())
 
 
 def replay_tab(race: races.Race, bundle_version: str) -> None:
@@ -24,7 +28,12 @@ def replay_tab(race: races.Race, bundle_version: str) -> None:
     if not replay:
         st.info("There are no lap times to replay for this session.")
         return
-    replay |= {"compounds": race.compound_colors, "favourite": favourite() or ""}
+    heights = HEIGHTS.get(race.event)
+    replay |= {
+        "compounds": race.compound_colors,
+        "favourite": favourite() or "",
+        "heights": heights,
+    }
     # The data sits inside a script tag, so a "</" in it must not close the tag.
     payload = json.dumps(replay).replace("</", "<\\/")
     page = TEMPLATE.read_text().replace("/*DATA*/", payload).replace("/*HEIGHT*/", str(HEIGHT))
@@ -37,4 +46,10 @@ def replay_tab(race: races.Race, bundle_version: str) -> None:
             "speed profile. Gaps are measured at the same point on track, and the order is the "
             "order on track, before any penalties. Hover over or tap a car for its details. Pit "
             "stops are placed near the start line, since the exact pit lane isn't in the data."
+            + (
+                "\n\nIn 3D, drag the map to turn it. The heights come from the cars' own positions "
+                "and are drawn three times taller than they are."
+                if heights
+                else ""
+            )
         )
