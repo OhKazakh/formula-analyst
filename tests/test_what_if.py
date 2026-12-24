@@ -243,3 +243,13 @@ def test_the_strategy_tab_explains_why_a_wet_race_has_none():
     app = open_strategy("canadian-grand-prix")
 
     assert any("This race was wet" in box.value for box in app.info)
+
+
+def test_a_few_slow_laps_barely_move_the_fit(laps):
+    clean = what_if.clean_laps(laps)
+    slow = clean.index[(clean["Compound"] == "MEDIUM") & (clean["TyreLife"] == 5)][:4]
+    clean.loc[slow, "LapTimeSeconds"] += 4
+
+    model = what_if.fit(clean)
+
+    assert model.wear["MEDIUM"] == pytest.approx(WEAR["MEDIUM"], abs=0.005)

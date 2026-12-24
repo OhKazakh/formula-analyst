@@ -34,9 +34,12 @@ def pipeline() -> Pipeline:
     )
     regressor = HistGradientBoostingRegressor(
         categorical_features=list(range(len(CATEGORICAL))),
-        learning_rate=0.05,
-        max_iter=300,
-        min_samples_leaf=50,
+        # From a search on held-out races. Absolute error scored better per lap but understated
+        # the wear of old tyres.
+        learning_rate=0.0113,
+        max_iter=400,
+        min_samples_leaf=100,
+        max_features=0.4,
         random_state=0,
     )
     return Pipeline([("encode", encode), ("regressor", regressor)])

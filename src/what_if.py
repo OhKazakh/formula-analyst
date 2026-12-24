@@ -23,10 +23,12 @@ MIN_CARS_ON_LAP = 3  # fewer clean laps than this and the lap effect is one driv
 SLOW = 1.05  # laps this far over the field's median were held up or botched
 MIN_STINT = 3
 MIN_NEUTRAL_STOPS = 3  # fewer stops than this can't price a stop under a safety car
-STINT_ERROR = 0.33  # s a lap, the model's measured error on a stint's average lap time
+STINT_ERROR = 0.31  # s a lap, the model's measured error on a stint's average lap time
 MAX_TYRE_GAP = 3.0  # s a lap; a bigger average gap on the laps that switched tyre is a bad fit
 MAX_CHANGE = 25.0  # s; more than a whole pit stop costs is further than the model was tested
 AGE_MARGIN = 3  # laps past the oldest tyre anyone ran before the estimate is refused
+OUTLIER = 1.0  # s; a lap further than this from the fit counts for less
+FIT_ROUNDS = 5
 
 
 def clean_laps(laps: pd.DataFrame) -> pd.DataFrame:
@@ -139,15 +141,20 @@ def fit(clean: pd.DataFrame, wear: bool = True) -> Model:
         columns.append(compound_is * clean["TyreLife"].to_numpy(dtype=float)[:, None])
     design = np.hstack(columns)
     # The tiny ridge keeps the solve stable when pit laps line up and columns nearly coincide.
-    solved = np.linalg.solve(
-        design.T @ design + 1e-6 * np.eye(design.shape[1]),
-        design.T @ clean["LapTimeSeconds"].to_numpy(dtype=float),
-    )
+    ridge = 1e-6 * np.eye(design.shape[1])
+    times = clean["LapTimeSeconds"].to_numpy(dtype=float)
+    # Without centring, a driver whose laps nobody else pins down is pulled towards 0 s a lap.
+    centre = times.mean()
+    weight = np.ones(len(times))
+    for _ in range(FIT_ROUNDS):
+        weighted = design.T * weight
+        solved = np.linalg.solve(weighted @ design + ridge, weighted @ (times - centre))
+        weight = 1 / np.maximum(np.abs(times - centre - design @ solved) / OUTLIER, 1)
     ends = np.cumsum([len(laps), len(drivers) - 1, len(compounds) - 1])
     lap_part, driver_part, offset_part, wear_part = np.split(solved, ends)
     grouped = clean.groupby("Compound")["TyreLife"]
     return Model(
-        lap={int(lap): float(value) for lap, value in zip(laps, lap_part, strict=True)},
+        lap={int(lap): float(centre + value) for lap, value in zip(laps, lap_part, strict=True)},
         driver=dict(zip(drivers, [0.0, *driver_part.tolist()], strict=True)),
         offset=dict(zip(compounds, [0.0, *offset_part.tolist()], strict=True)),
         wear=dict(

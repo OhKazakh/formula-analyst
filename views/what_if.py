@@ -12,8 +12,8 @@ from views.text import listing
 # From `python -m src.what_if` on the 2018-2026 data; rerun it after changing the model.
 VALIDATION = (
     "Tested by hiding each of 5,456 real stints from 133 races and predicting it from the rest "
-    "of its race, the model was off by 0.52 s on a typical lap (0.60 s if tyre wear is ignored), "
-    "and a stint's average lap time by 0.33 s. So an answer for a stop moved five laps can "
+    "of its race, the model was off by 0.50 s on a typical lap (0.58 s if tyre wear is ignored), "
+    "and a stint's average lap time by 0.31 s. So an answer for a stop moved five laps can "
     "easily be a second or two out. Moving every real stop by up to ten laps either way, the "
     "median answer was 2 s and 99 in 100 were under 17 s."
 )
