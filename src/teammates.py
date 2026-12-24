@@ -33,7 +33,11 @@ MIRRORED = {
 
 
 def season_qualifying(year: int, root: Path = races.DATA_DIR) -> pd.DataFrame:
-    """Every bundled Grand Prix qualifying of a season, one row per driver and round."""
+    """Every bundled Grand Prix qualifying of a season, one row per driver and round.
+
+    A driver who set no time is still classified, but gets no position here: it isn't a result
+    to compare.
+    """
     saved = races.saved_sessions(root)
     chosen = saved[(saved["Year"] == year) & (saved["Session"] == "Qualifying")]
     frames = [
@@ -42,7 +46,8 @@ def season_qualifying(year: int, root: Path = races.DATA_DIR) -> pd.DataFrame:
     ]
     if not frames:
         return pd.DataFrame(columns=QUALIFYING_COLUMNS)
-    return pd.concat(frames, ignore_index=True)[QUALIFYING_COLUMNS]
+    table = pd.concat(frames, ignore_index=True)[QUALIFYING_COLUMNS]
+    return table.assign(Position=table["Position"].where(table[PARTS].notna().any(axis=1)))
 
 
 def pairs(results: pd.DataFrame, after_round: int) -> pd.DataFrame:

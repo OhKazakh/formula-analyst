@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import pandas as pd
 import streamlit as st
 
-from src import predictions, seasons
+from src import championship, predictions, seasons
 from src.charts import Styles
 from views import data, logos, theme
 from views.links import requested_int
@@ -15,7 +15,7 @@ from views.state import (
     remembered_round,
     remembered_season,
 )
-from views.text import plural
+from views.text import listing, plural
 
 BADGE = st.column_config.ImageColumn("Team", width=44)
 PLACE = st.column_config.NumberColumn(width=84)
@@ -44,6 +44,17 @@ class Weekend:
 def weekend_predictions(weekend: Weekend, bundle_version: str) -> pd.DataFrame:
     table = data.race_predictions(bundle_version)
     return table[(table["Year"] == weekend.year) & (table["Round"] == weekend.round_number)]
+
+
+def round_styles(season: seasons.Season, round_number: int) -> Styles:
+    """The season's driver styles, in the colour of the team each driver raced for that weekend."""
+    colors = championship.team_colors(season.results, season.driver_styles)
+    entries = season.results[season.results["Round"] == round_number]
+    return season.driver_styles | {
+        driver: {"color": colors[team]}
+        for driver, team in zip(entries["Driver"], entries["Team"], strict=True)
+        if team in colors
+    }
 
 
 def badges(weekend: Weekend, table: pd.DataFrame) -> list[str]:
@@ -120,9 +131,32 @@ def how_it_works(bundle_version: str) -> str:
     return (
         "The model reads each driver's qualifying position and gap to pole, best practice "
         "long run and average finish over the last five races, for the driver and the team. "
+        "Grid penalties aren't applied. "
         "Every race is predicted by a model trained on the other races. "
         + model_record(bundle_version)
     )
+
+
+def left_out(weekend: Weekend, predicted: pd.DataFrame, bundle_version: str) -> str:
+    """Who is missing from the review: drivers who didn't start or set no qualifying time."""
+    notes = []
+    absent = predicted.loc[predicted["Position"].isna(), "Driver"]
+    if not absent.empty:
+        notes.append(f"Didn't start: {listing(names(weekend.year, bundle_version, absent))}.")
+    results = data.season(weekend.year, bundle_version).results
+    results = results[
+        (results["Round"] == weekend.round_number) & (results["Session"] == "Race")
+    ].dropna(subset=["Position"])
+    unpredicted = results[
+        ~results["Driver"].isin(predicted["Driver"]) & ~predictions.non_starters(results)
+    ].sort_values("Position")
+    if not unpredicted.empty:
+        finishes = [
+            f"{name} (P{position:.0f})"
+            for name, position in zip(unpredicted["Name"], unpredicted["Position"], strict=True)
+        ]
+        notes.append(f"No qualifying time, so no prediction: {listing(finishes)}.")
+    return " ".join(notes)
 
 
 def review(weekend: Weekend, bundle_version: str, heading: str) -> None:
@@ -135,14 +169,14 @@ def review(weekend: Weekend, bundle_version: str, heading: str) -> None:
     winner = raced.iloc[0]
     if picked["Driver"] == winner["Driver"]:
         text = (
-            f"The model picked **{winner['Driver']}** to win from P{winner['QualiPosition']:.0f} "
-            "in qualifying, and called it."
+            f"The model picked **{winner['Driver']}** (P{winner['QualiPosition']:.0f} in "
+            "qualifying) to win, and called it."
         )
     else:
         text = (
             f"The model picked **{picked['Driver']}** (P{picked['QualiPosition']:.0f} in "
-            f"qualifying) to win. **{winner['Driver']}** won from "
-            f"P{winner['QualiPosition']:.0f}."
+            f"qualifying) to win. **{winner['Driver']}** qualified "
+            f"P{winner['QualiPosition']:.0f} and won."
         )
     podium = set(predicted.loc[predicted["Predicted"] <= 3, "Driver"]) & set(
         raced.loc[raced["Position"] <= 3, "Driver"]
@@ -180,6 +214,8 @@ def review(weekend: Weekend, bundle_version: str, heading: str) -> None:
             ),
         },
     )
+    if note := left_out(weekend, predicted, bundle_version):
+        st.caption(note)
     st.caption(
         "Green gained places on the prediction, red lost them, purple finished exactly where "
         "predicted. " + how_it_works(bundle_version)
@@ -191,7 +227,9 @@ def forecast(weekend: Weekend, bundle_version: str, heading: str) -> None:
     predicted = weekend_predictions(weekend, bundle_version).sort_values("Predicted")
     st.header(heading)
     pick = predicted.iloc[0]
-    st.markdown(f"The model picks **{pick['Driver']}** to win from P{pick['QualiPosition']:.0f}.")
+    st.markdown(
+        f"The model picks **{pick['Driver']}** (P{pick['QualiPosition']:.0f} in qualifying) to win."
+    )
     table = pd.DataFrame(
         {
             "Predicted": predicted["Predicted"].astype(int).to_numpy(),
@@ -247,8 +285,10 @@ def overall(bundle_version: str) -> None:
 def record_table(record: pd.DataFrame, season: seasons.Season, table: pd.DataFrame) -> pd.DataFrame:
     teams = table[table["Year"] == season.year].set_index(["Round", "Driver"])["Team"]
 
+    styles = {r: round_styles(season, r) for r in record["Round"]}
+
     def badge(round_number: int, driver: str) -> str:
-        color = season.driver_styles.get(driver, {}).get("color")
+        color = styles[round_number].get(driver, {}).get("color")
         return logos.badge(str(teams.get((round_number, driver), "")), color)
 
     return pd.DataFrame(
@@ -261,14 +301,14 @@ def record_table(record: pd.DataFrame, season: seasons.Season, table: pd.DataFra
                 badge(r, d) for r, d in zip(record["Round"], record["Picked"], strict=True)
             ],
             "Picked": [
-                f"{driver} from P{grid:.0f}"
+                f"{driver}, qualified P{grid:.0f}"
                 for driver, grid in zip(record["Picked"], record["PickedFrom"], strict=True)
             ],
             "Winner badge": [
                 badge(r, d) for r, d in zip(record["Round"], record["Winner"], strict=True)
             ],
             "Winner": [
-                f"{driver} from P{grid:.0f}"
+                f"{driver}, qualified P{grid:.0f}"
                 for driver, grid in zip(record["Winner"], record["WinnerFrom"], strict=True)
             ],
             "Result": [
@@ -302,9 +342,9 @@ def season_record(season: seasons.Season, table: pd.DataFrame) -> None:
             "Round": st.column_config.NumberColumn(width=60),
             "Grand Prix": st.column_config.TextColumn(width=150),
             "Pick badge": st.column_config.ImageColumn("Pick team", width=44),
-            "Picked": st.column_config.TextColumn(width=110),
+            "Picked": st.column_config.TextColumn(width=150),
             "Winner badge": st.column_config.ImageColumn("Winner team", width=44),
-            "Winner": st.column_config.TextColumn(width=110),
+            "Winner": st.column_config.TextColumn(width=150),
             "Result": st.column_config.ImageColumn("Result", width=RESULT_WIDTH + 8),
             "Podium": st.column_config.TextColumn(
                 width=70, help="Podium finishers it had in its top three"
@@ -328,7 +368,7 @@ def render() -> None:
         return
     st.markdown(
         "After qualifying, a model trained on every race since 2018 predicts the finishing order "
-        "from the grid, practice long runs and recent form. The forecast goes up within a few "
+        "from qualifying, practice long runs and recent form. The forecast goes up within a few "
         "hours of qualifying and is checked against the result after the race."
     )
     overall(bundle_version)
@@ -387,7 +427,7 @@ def render() -> None:
     remember(year, chosen)
     st.query_params.from_dict({"season": str(year), "round": str(chosen)})
     review(
-        Weekend(year, chosen, season.driver_styles),
+        Weekend(year, chosen, round_styles(season, chosen)),
         bundle_version,
         f"How predictable was the {season.event_name(chosen)}?",
     )

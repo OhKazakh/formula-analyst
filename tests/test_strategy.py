@@ -169,3 +169,16 @@ def test_rejoin_figure_draws_the_ring_and_the_arc():
 
     assert figure.layout.polar.angularaxis.direction == "clockwise"
     assert len(figure.data) == 6
+
+
+def test_a_stop_while_the_whole_field_is_slow_is_costed_against_the_field():
+    laps = race_with_stops()
+    others = [lap(driver, n, 90.0) for driver in ("CCC", "DDD", "EEE") for n in range(1, 21)]
+    laps = pd.concat([laps, pd.DataFrame(others)], ignore_index=True)
+    slow = laps["LapNumber"].isin([10, 11])
+    laps.loc[slow, "LapTimeSeconds"] += 30.0
+    laps.loc[slow, "TrackStatus"] = "6"
+
+    stops = strategy.pit_stops(laps)
+
+    assert stops["TimeLost"].tolist() == pytest.approx([25.0, 25.0])

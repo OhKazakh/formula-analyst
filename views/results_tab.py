@@ -14,7 +14,7 @@ COMPUTER_GAP = "vs computer"
 def gap_text(gap: float) -> str:
     if pd.isna(gap):
         return ""
-    return f"+{gap:.3f}" if gap else "–"
+    return f"{gap:+.3f}" if gap else "–"
 
 
 def team_badges(race: races.Race, table: pd.DataFrame) -> list[str]:

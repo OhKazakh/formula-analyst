@@ -138,6 +138,31 @@ def test_a_race_without_representative_laps_has_no_empty_charts_or_tables():
 
 
 @pytest.mark.parametrize(
+    ("year", "race", "tab", "shown", "hidden"),
+    [
+        (2025, "spanish-grand-prix", "pace", "best sectors add up", "were quickest"),
+        (2025, "belgian-grand-prix", "strategy", "wet-weather tyres", "fastest plan"),
+        (2021, "mexico-city-grand-prix", "strategy", " s faster in the same", "matches it"),
+        (2024, "monaco-grand-prix", "strategy", "red-flagged, when tyres", "slower in the same"),
+    ],
+    ids=["few quick laps", "wet race", "faster than the plans", "red flag"],
+)
+def test_pace_and_strategy_claims_fit_the_race(year, race, tab, shown, hidden):
+    app = open_session(year, race, None, tab)
+
+    text = " ".join(element.value for element in [*app.markdown, *app.info])
+    assert shown in text
+    assert hidden not in text
+
+
+def test_team_pace_leaves_out_teams_with_few_laps_near_the_pace():
+    app = open_session(2025, "spanish-grand-prix", None, "pace")
+
+    teams = with_column(app, "Median lap").value["Team"].tolist()
+    assert teams == ["Red Bull Racing", "McLaren", "Ferrari", "Mercedes"]
+
+
+@pytest.mark.parametrize(
     ("order", "penalty", "expected"),
     [
         (["VET", "HAM", "LEC"], None, "**VET** won by 1.3 s from HAM."),
@@ -183,6 +208,38 @@ def test_winning_margin(order, penalty, expected):
     assert overview_tab.winning_margin(gaps, order, penalties) == expected
 
 
+@pytest.mark.parametrize(
+    ("lap", "stop", "status", "kept"),
+    [(5, 27, "1", False), (43, 15, "1", True), (5, 27, "45", True)],
+    ids=["served at a later stop", "no stop since", "only in for a red flag"],
+)
+def test_a_time_penalty_is_served_at_the_next_stop(lap, stop, status, kept):
+    penalties = pd.DataFrame({"Driver": ["HAM"], "Lap": [lap], "Penalty": ["10 s time penalty"]})
+    laps = pd.DataFrame(
+        {
+            "Driver": "HAM",
+            "LapNumber": [stop, 50],
+            "PitInTime": [pd.Timedelta(minutes=40), pd.NaT],
+            "TrackStatus": [status, "1"],
+        }
+    )
+
+    assert overview_tab.unserved(penalties, laps).empty != kept
+
+
+def test_a_served_penalty_leaves_the_winning_margin_as_it_is():
+    app = open_session(2021, "british-grand-prix", None, "overview")
+
+    assert "**HAM** won by 3.9 s from LEC." in [text.value for text in app.markdown]
+
+
+def test_a_session_without_driver_names_is_not_offered():
+    app = open_session(2022, "austrian-grand-prix", "practice-2", "results")
+
+    picker = next(box for box in app.selectbox if box.label == "Session")
+    assert picker.options == ["Practice 1", "Qualifying", "Sprint", "Race"]
+
+
 def timing_without_lap_times():
     import pandas as pd
 
@@ -217,3 +274,29 @@ def test_telemetry_without_drivers():
 
     assert not app.exception
     assert [info.value for info in app.info] == ["No drivers are classified in this session."]
+
+
+def session_tab(name: str, *where):
+    from pathlib import Path
+
+    from src import races
+    from views.conditions_tab import conditions_tab
+    from views.sectors_tab import sectors_tab
+
+    race = races.read_race(races.session_dir(Path("data"), *where))
+    {"sectors": sectors_tab, "conditions": conditions_tab}[name](race)
+
+
+def open_tab(name: str, *where) -> AppTest:
+    app = AppTest.from_function(session_tab, default_timeout=60, args=(name, *where)).run()
+    assert not app.exception
+    return app
+
+
+def test_sectors_leave_out_deleted_laps():
+    app = open_tab("sectors", 2024, 11, "Austrian Grand Prix", "Qualifying")
+
+    best = app.dataframe[1].value.set_index("Driver")
+    assert best.loc["PIA", "Fastest lap"] == "1:05.048"
+
+

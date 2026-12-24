@@ -160,10 +160,10 @@ def gap_figure(
             y=timed["Driver"],
             orientation="h",
             marker={"color": colors, "line": {"color": OUTLINE, "width": widths}},
-            text=[f"+{gap:.3f}" if gap else "" for gap in timed["Gap"]],
+            text=[f"{gap:+.3f}" if gap else "" for gap in timed["Gap"]],
             textposition="outside",
             cliponaxis=False,
-            hovertemplate="%{y}<br>+%{x:.3f} s<extra></extra>",
+            hovertemplate="%{y}<br>%{x:+.3f} s<extra></extra>",
         )
     )
     for cutoff in cutoffs:

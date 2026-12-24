@@ -67,10 +67,19 @@ def winning_margin(gaps: pd.DataFrame, order: list[str], penalties: pd.DataFrame
     return text
 
 
+def unserved(penalties: pd.DataFrame, laps: pd.DataFrame) -> pd.DataFrame:
+    # A time penalty is served at the driver's next stop, but not while the race is stopped.
+    red = laps["TrackStatus"].str.contains(analysis.RED_FLAG, na=False)
+    stops = laps[laps["PitInTime"].notna() & ~red]
+    last_stop = stops.groupby("Driver")["LapNumber"].max()
+    return penalties[~(penalties["Driver"].map(last_stop) > penalties["Lap"])]
+
+
 def gaps_section(race: races.Race, highlight: list[str]) -> None:
     st.header("Gap to the leader")
     gaps = analysis.gap_to_leader(race.laps)
-    if text := winning_margin(gaps, race.order, conditions.penalties(race.messages)):
+    penalties = unserved(conditions.penalties(race.messages), race.laps)
+    if text := winning_margin(gaps, race.order, penalties):
         st.markdown(text)
     neutralised = analysis.neutralised_laps(race.laps)
     show(analysis.gap_figure(gaps, race.drivers, race.driver_styles, highlight, neutralised))

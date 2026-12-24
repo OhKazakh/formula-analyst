@@ -87,9 +87,7 @@ def stop_costs(laps: pd.DataFrame) -> pd.DataFrame:
     slowness of the whole field as the cost of stopping.
     """
     stops = strategy.pit_stops(laps)
-    racing = laps[laps["PitInTime"].isna() & laps["PitOutTime"].isna()]
-    cars = racing.groupby("LapNumber")["LapTimeSeconds"]
-    typical = cars.median().where(cars.size() >= MIN_CARS_ON_LAP)
+    typical = strategy.field_pace(laps)
     times = laps.set_index(["Driver", "LapNumber"])["LapTimeSeconds"]
     cost = []
     for driver, lap in zip(stops["Driver"], stops["Lap"], strict=True):

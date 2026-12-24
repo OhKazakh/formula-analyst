@@ -102,11 +102,26 @@ class TitleRace:
 
     @property
     def sweep(self) -> str:
-        """Taking everything that's left: "winning all 5", or a one-two in every race."""
+        """Winning everything that's left: "winning all 5", or a one-two in every race."""
         which = {1: "the last race", 2: "both"}.get(self.rounds, f"all {self.rounds}")
         if self.teams:
-            return "a one-two in the last race" if self.rounds == 1 else f"one-twos in {which}"
-        return f"winning {which}"
+            wins = "a one-two in the last race" if self.rounds == 1 else f"one-twos in {which}"
+        else:
+            wins = f"winning {which}"
+        return wins + {0: "", 1: " plus the sprint"}.get(self.sprints, " plus sprints")
+
+    @property
+    def sprints(self) -> int:
+        schedule = self.season.schedule
+        return int(schedule.loc[schedule["Round"] > self.after, "Sprint"].sum())
+
+    @property
+    def maximum(self) -> str:
+        """The sweep with every fastest-lap point on top, where there is one."""
+        if self.season.year not in championship.FASTEST_LAP_SEASONS:
+            return self.sweep
+        joiner = " and" if self.sprints else " plus"
+        return f"{self.sweep}{joiner} {'the fastest lap' if self.rounds == 1 else 'fastest laps'}"
 
 
 def title_race_for(
@@ -146,6 +161,8 @@ def leader_line(race: TitleRace) -> str:
         index = max(must, key=must.get)
         return f"Clinches at the {race.next_event} by beating {codes[index]} by {must[index]}+"
     index = min(unless, key=unless.get)
+    if race.rounds == 1:
+        return f"Champion unless {codes[index]} {race.verb('gains')} {unless[index]}+"
     return f"Clinches at the {race.next_event} unless {codes[index]} gains {unless[index]}+"
 
 
@@ -177,7 +194,11 @@ def leader_condition(race: TitleRace) -> str:
             finish = f"{ordinal(place)} or lower" if place else "out of the points"
             threat += f" (a {rival} win with {me} {finish})"
         threats.append(threat)
-    return f"The title is settled at the {race.next_event} unless " + listing(threats, "or") + "."
+    settled = f"The title is settled at the {race.next_event}"
+    if race.rounds == 1:
+        settled = f"{me} {race.verb('is')} champion{'s' if race.teams else ''}"
+        settled += f" after the {race.next_event}"
+    return f"{settled} unless " + listing(threats, "or") + "."
 
 
 def allowance(race: TitleRace, allowed: float) -> str:
@@ -210,12 +231,12 @@ def outlook_line(row, race: TitleRace) -> str:
         lead = row.Points - race.outlook["Points"].iloc[1]
         when = f" · earliest clinch: {short_event(race.season, row.Clinch)}"
         return f"Leads by {lead:g}" + (when if pd.notna(row.Clinch) else "")
-    order = race.sweep[0].upper() + race.sweep[1:]
+    order = race.maximum[0].upper() + race.maximum[1:]
     if row.Status == "In the fight":
         if row.InControl:
             return f"Outscore {leader} by {row.Needed:g}+ · {race.sweep} is enough"
         if row.Allowed < 0:
-            return f"Only a tie: {race.sweep}, {leader} scoreless"
+            return f"Only a tie: {race.maximum}, {leader} scoreless"
         if row.Allowed == 0:
             return f"{order} with {leader} scoreless"
         return f"{order}, {leader} on {points(row.Allowed, 'pt')} or fewer"
@@ -225,9 +246,8 @@ def outlook_line(row, race: TitleRace) -> str:
             if pd.notna(row.OutSince)
             else "Out"
         )
-        return (
-            f"{since}: {row.Short:g} behind even {race.sweep.replace('one-twos', 'with one-twos')}"
-        )
+        behind = f"{row.Short:g} behind" if row.Short else "behind on wins"
+        return f"{since}: {behind} even {race.maximum.replace('one-twos', 'with one-twos')}"
     return f"{row.Gap:g} points behind" if row.Gap else ""
 
 
@@ -292,11 +312,11 @@ def title_paths(race: TitleRace) -> list[str]:
             text += f" {race.sweep.capitalize()} is enough whatever {me} {race.verb('does')}."
         elif row["Allowed"] < 0:
             text += (
-                f" The best possible is a tie on points, {race.sweep} with {me} not scoring "
+                f" The best possible is a tie on points, {race.maximum}, with {me} not scoring "
                 "again, and then the one with more wins takes it."
             )
         else:
-            text += f" That takes {race.sweep} with {allowance(race, row['Allowed'])}."
+            text += f" That takes {race.maximum}, with {allowance(race, row['Allowed'])}."
             text += f" Each point {rival} {race.verb('drops')} lowers that by one."
         if pd.notna(row["Blocker"]) and row["Blocker"] != outlook[race.key].iloc[0]:
             blocker = outlook.index[outlook[race.key] == row["Blocker"]][0]
@@ -305,7 +325,7 @@ def title_paths(race: TitleRace) -> list[str]:
     if (outlook["Status"] == "Out").any():
         everyone = "Every other team is" if race.teams else "Everyone else is"
         paths.append(
-            f"{everyone} out: even {race.sweep} would leave them behind {me}, by the amount in "
+            f"{everyone} out: even {race.maximum} would leave them behind {me}, by the amount in "
             "the table."
         )
     return paths
@@ -545,6 +565,7 @@ def leader_header(season: seasons.Season, after: int, colors: dict[str, str]) ->
     table = championship.standings(season.results, after)
     leader = table.iloc[0]
     last = int(season.schedule["Round"].max())
+    decided = championship.title_decided(table, season.schedule, season.year, after)
     results = season.results[season.results["Round"] <= after]
     won = results[(results["Session"] == races.RACE) & (results["Position"] == 1)]
     wins = int((won["Driver"] == leader["Driver"]).sum())
@@ -555,13 +576,14 @@ def leader_header(season: seasons.Season, after: int, colors: dict[str, str]) ->
     facts.append((str(wins), "Grand Prix win" if wins == 1 else "Grand Prix wins"))
     teams = championship.team_standings(season.team_standings, after)
     if not teams.empty:
+        won_title = championship.title_decided(teams, season.schedule, season.year, after, cars=2)
         facts.append(
-            (teams["Team"].iloc[0], "won the teams' title" if after == last else "lead the teams")
+            (teams["Team"].iloc[0], "won the teams' title" if won_title else "lead the teams")
         )
     facts.append((str(last - after), "round to go" if last - after == 1 else "rounds to go"))
     places = [
         hero.place(
-            ("Champion" if after == last else "Leader") if index == 0 else f"P{index + 1}",
+            ("Champion" if decided else "Leader") if index == 0 else f"P{index + 1}",
             row.Name,
             row.Team if index == 0 else f"{row.Points:g} points",
             colors.get(row.Team, FALLBACK_COLOR),

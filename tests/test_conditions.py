@@ -70,6 +70,11 @@ def test_a_dropped_track_reading_is_skipped():
         ),
         (
             "Other",
+            "FIA STEWARDS: PENALTY SERVED - 5 SECOND TIME PENALTY FOR CAR 3 (RIC) - TRACK LIMITS",
+            "Other",
+        ),
+        (
+            "Other",
             "TURN 1 INCIDENT INVOLVING CARS 4 (NOR) AND 1 (VER) NOTED - LEAVING THE TRACK",
             "Investigation",
         ),
@@ -98,6 +103,13 @@ def test_race_control_leaves_out_blue_flags():
     )
 
     assert conditions.race_control(messages)["Message"].tolist() == ["DRS DISABLED"]
+
+
+def test_race_control_keeps_a_penalty_for_ignoring_blue_flags():
+    message = "5 SECOND TIME PENALTY FOR CAR 24 (ZHO) - IGNORING BLUE FLAGS"
+    messages = pd.DataFrame({"Lap": [1], "Category": ["Other"], "Message": [message]})
+
+    assert conditions.race_control(messages)["Type"].tolist() == ["Penalty"]
 
 
 def test_radio_clips_are_placed_on_the_drivers_lap():

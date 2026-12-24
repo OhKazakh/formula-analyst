@@ -288,6 +288,8 @@ def session_dir(root: Path, year: int, round_number: int, event: str, session: s
 
 
 def save_race(race: Race, root: Path = DATA_DIR) -> Path:
+    if race.laps["Driver"].fillna("").eq("").any():
+        raise RaceDataUnavailable("the download has laps without driver names")
     path = session_dir(root, race.year, race.round_number, race.event, race.session)
     path.mkdir(parents=True, exist_ok=True)
     race.laps.to_parquet(path / "laps.parquet", index=False)
@@ -554,6 +556,9 @@ def saved_sessions(root: Path = DATA_DIR) -> pd.DataFrame:
     rows = []
     for meta_path in [*root.glob("*/*/race.json"), *root.glob("*/*/*/race.json")]:
         meta = json.loads(meta_path.read_text())
+        # Saved without driver names (2022 Austrian practice 2): one blank driver did every lap.
+        if "" in meta.get("order", []):
+            continue
         rows.append(
             {
                 "Year": meta["year"],

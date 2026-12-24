@@ -137,6 +137,15 @@ def test_load_race_without_a_saved_copy(tmp_path):
         races.load_race(2024, "Bahrain Grand Prix", root=tmp_path)
 
 
+def test_a_session_without_driver_names_is_not_saved(tmp_path):
+    race = make_race()
+    nameless = replace(race, laps=race.laps.assign(Driver=""), order=[""])
+
+    with pytest.raises(races.RaceDataUnavailable, match="driver names"):
+        races.save_race(nameless, tmp_path)
+    assert races.saved_sessions(tmp_path).empty
+
+
 def test_trace_returns_one_drivers_telemetry():
     trace = make_race().trace("AAA")
 

@@ -83,7 +83,7 @@ def test_remaining_points_counts_rounds_after_the_cutoff():
 def test_title_contenders_compare_maximum_with_leader(results):
     table = championship.standings(results, after_round=2)
 
-    contenders = championship.title_contenders(table, remaining=10)
+    contenders = championship.title_contenders(table, remaining=10, races=1)
 
     assert contenders["CanWin"].tolist() == [True, True, False]
     assert contenders["Maximum"].tolist() == [61.0, 53.0, 40.0]
@@ -321,3 +321,39 @@ def test_export_table_has_plain_values_and_title_odds():
     teams = championship.export_table(outlook, pd.Series(dtype=float), "Team")
     assert "Driver" not in teams.columns
     assert teams["TitleChance"].isna().all()
+
+
+def test_a_rival_can_take_the_fastest_laps_while_finishing_second():
+    tables = {3: standings_after({"AAA": 70, "BBB": 57})}
+
+    # Two wins take BBB to 107; two second places take AAA to 106, or 108 with fastest laps.
+    before = championship.title_outlook(tables, FIVE_ROUNDS, 2025, 3, "Driver")
+    fastest_lap = championship.title_outlook(tables, FIVE_ROUNDS, 2024, 3, "Driver")
+
+    assert before["InControl"].iloc[1]
+    assert not fastest_lap["InControl"].iloc[1]
+
+
+def test_a_tie_that_countback_rules_out_ends_the_title_race():
+    tables = {
+        3: standings_after({"AAA": 100, "BBB": 50}).assign(Wins=[3, 0]),
+        4: standings_after({"AAA": 100, "BBB": 75}).assign(Wins=[3, 1]),
+    }
+
+    outlook = championship.title_outlook(tables, FIVE_ROUNDS, 2025, 4, "Driver")
+    level = {4: tables[4].assign(Wins=[2, 1])}
+
+    assert outlook["Status"].tolist() == ["Champion", "Out"]
+    assert (outlook["Clinch"].iloc[0], outlook["OutSince"].iloc[1]) == (3, 3)
+    assert championship.title_outlook(level, FIVE_ROUNDS, 2025, 4, "Driver")["CanWin"].all()
+
+
+@pytest.mark.parametrize(
+    ("points", "wins", "gain"),
+    [((90, 90), (9, 8), 1.0), ((90, 78), (7, 7), 12.0), ((90, 78), (9, 7), 13.0)],
+)
+def test_a_tie_at_the_last_race_goes_to_the_leader_with_more_wins(points, wins, gain):
+    table = standings_after(dict(zip(("AAA", "BBB"), points, strict=True))).assign(Wins=wins)
+    outlook = championship.title_outlook({4: table}, FIVE_ROUNDS, 2025, 4, "Driver")
+
+    assert championship.clinch_next(outlook, FIVE_ROUNDS, 2025, 4) == {1: gain}

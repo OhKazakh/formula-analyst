@@ -108,6 +108,15 @@ def test_gap_figure_draws_one_bar_per_timed_driver():
     assert len(figure.layout.shapes) == 1
 
 
+def test_gap_figure_signs_a_time_quicker_than_pole():
+    table = pd.DataFrame({"Driver": ["AAA", "BBB", "CCC"], "Gap": [0.0, 0.25, -17.098]})
+
+    bar = sessions.gap_figure(table, {}).data[0]
+
+    assert list(bar.text) == ["", "+0.250", "-17.098"]
+    assert "%{x:+.3f}" in bar.hovertemplate
+
+
 def test_long_runs_keep_laps_fastf1_marks_inaccurate_but_drop_cool_downs():
     laps = practice_laps().assign(IsAccurate=False)
     cool_down = (laps["Driver"] == "AAA") & (laps["LapNumber"] == 4.0)

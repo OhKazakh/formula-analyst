@@ -14,14 +14,23 @@ MAX_PIT_LANE = 60.0
 UNDERCUT_GAP = 3.0
 UNDERCUT_WINDOW = 5
 MIN_STINT = 5
+MIN_FIELD = 3  # fewer cars than this on a lap and the field's pace is one driver's noise
 SOFTEST_FIRST = ("SOFT", "MEDIUM", "HARD")
 STOP_COLUMNS = ["Driver", "Team", "Lap", "PitLane", "TimeLost", "From", "To"]
 UNDERCUT_COLUMNS = ["Lap", "Attacker", "Defender", "Gap", "Worked"]
 HOVER_GAP = " · +%{customdata:.1f} s<extra></extra>"
 
 
+def field_pace(laps: pd.DataFrame) -> pd.Series:
+    """The median time on each lap of the cars that weren't in the pits on it."""
+    racing = laps[laps["PitInTime"].isna() & laps["PitOutTime"].isna()]
+    cars = racing.groupby("LapNumber")["LapTimeSeconds"]
+    return cars.median().where(cars.count() >= MIN_FIELD)
+
+
 def pit_stops(laps: pd.DataFrame) -> pd.DataFrame:
     rows = []
+    field = field_pace(laps)
     green = analysis.representative_laps(laps)
     typical = green.groupby("Driver")["LapTimeSeconds"].median()
     for driver, driver_laps in laps.sort_values("LapNumber").groupby("Driver"):
@@ -35,11 +44,14 @@ def pit_stops(laps: pd.DataFrame) -> pd.DataFrame:
             pit_lane = (out_lap["PitOutTime"] - in_lap["PitInTime"]).total_seconds()
             if not 0 < pit_lane <= MAX_PIT_LANE:
                 continue
-            lost = (
-                in_lap["LapTimeSeconds"]
-                + out_lap["LapTimeSeconds"]
-                - 2 * typical.get(driver, np.nan)
+            # Under a safety car or in the rain, green-flag pace would count the slowness of
+            # the whole field as the cost of stopping.
+            staying_out = field.get(in_lap["LapNumber"], np.nan) + field.get(
+                out_lap["LapNumber"], np.nan
             )
+            if pd.isna(staying_out):
+                staying_out = 2 * typical.get(driver, np.nan)
+            lost = in_lap["LapTimeSeconds"] + out_lap["LapTimeSeconds"] - staying_out
             rows.append(
                 {
                     "Driver": driver,

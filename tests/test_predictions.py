@@ -1,3 +1,5 @@
+from base64 import b64decode
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -176,3 +178,57 @@ def test_the_review_opens_on_the_last_season_raced(monkeypatch):
 
     assert not app.exception
     assert app.selectbox(key="predictions_season").value == 2026
+
+
+def open_review(year: int, round_number: int) -> AppTest:
+    def page():
+        from views import predictions_page
+
+        predictions_page.render()
+
+    app = AppTest.from_function(page, default_timeout=60)
+    app.query_params["season"] = str(year)
+    app.query_params["round"] = str(round_number)
+    app.run()
+    assert not app.exception
+    return app
+
+
+def test_the_page_says_its_places_are_from_qualifying():
+    # Verstappen won from 17th on the grid, after qualifying 12th.
+    app = open_review(2024, 21)
+
+    row = app.dataframe[-2].value.set_index("Round").loc[21]
+    assert row["Picked"] == "NOR, qualified P1"
+    assert row["Winner"] == "VER, qualified P12"
+    assert any("**VER** qualified P12 and won." in text.value for text in app.markdown)
+    assert not any("from the grid" in text.value for text in app.markdown)
+    assert "Grid penalties aren't applied" in app.caption[-1].value
+
+
+def test_only_drivers_who_took_the_start_have_a_finish():
+    table = predictions.load_predictions().set_index(["Year", "Round", "Driver"])["Position"]
+
+    assert np.isnan(table[2026, 1, "PIA"])
+    assert np.isnan(table[2022, 2, "MSC"])
+    # Also "Withdrew" in the results, but he retired after 48 laps.
+    assert table[2019, 18, "NOR"] == 20
+
+
+def test_the_review_names_the_drivers_it_leaves_out():
+    app = open_review(2026, 1)
+
+    finished = app.dataframe[-1].value
+    assert "Oscar Piastri" not in finished["Driver"].tolist()
+    notes = " ".join(caption.value for caption in app.caption)
+    assert "Didn't start: Oscar Piastri and Nico Hülkenberg." in notes
+    assert "no prediction: Carlos Sainz (P15) and Lance Stroll (P17)." in notes
+
+
+def test_badges_use_the_colour_of_the_team_raced_for():
+    # Bearman stood in at Ferrari, then raced for Haas.
+    finished = open_review(2024, 2).dataframe[-1].value.set_index("Driver")["Badge"]
+
+    svg = b64decode(finished["Oliver Bearman"].split(",")[1]).decode()
+    assert "#e80020" in svg
+    assert finished["Oliver Bearman"] == finished["Charles Leclerc"]
