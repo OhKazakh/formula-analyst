@@ -23,6 +23,12 @@ F1, FORMULA 1, FORMULA ONE, GRAND PRIX and related marks are trademarks of Formu
 
 [Archivo](https://fonts.google.com/specimen/Archivo) is used under the SIL Open Font License (`static/fonts/OFL.txt`).
 
+## Animation
+
+[GSAP](https://gsap.com) in `front/` is used under its own [standard licence](https://gsap.com/standard-license), not the MIT License.
+
+[Three.js](https://threejs.org), bundled in `static/`, is used under its own MIT License, © Three.js Authors.
+
 ## Removal requests
 
 If you are a rights holder and want something taken down or changed, open an issue in this repository and it will be handled promptly.
