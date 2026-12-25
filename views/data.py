@@ -47,6 +47,7 @@ def replay_data(
         _race.total_laps,
         starting_grid(_race, bundle_version),
         _race.messages,
+        _race.radio,
     )
 
 

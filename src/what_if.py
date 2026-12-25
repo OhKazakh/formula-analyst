@@ -297,6 +297,37 @@ def move(race_laps: pd.DataFrame, model: Model, driver: str, stop: Stop, to: int
     )
 
 
+def ghost_car(car: dict, result: WhatIf, stop: Stop, to: int) -> dict:
+    """The replay's car as the estimate would have it: same start, its laps' times changed by
+    the estimate, and its tyres and pit visit swapped to the new lap."""
+    change = (result.laps["Estimated"] - result.laps["Actual"]).fillna(0)
+    change = dict(zip(result.laps["LapNumber"], change, strict=True))
+    old = {lap[0]: lap for lap in car["laps"]}
+    if not {stop.lap, stop.lap + 1, to} <= set(old):
+        raise CantEstimate("The laps around this stop weren't timed, so there's no ghost to draw.")
+    worn, fresh = old[stop.lap][4], old[stop.lap + 1][4]
+    # A lap with no recorded time can't carry its share, so the new out-lap takes what's left.
+    out_lap = min((number for number in old if number > to), default=max(old))
+    missing = result.total - sum(change.get(number, 0.0) for number in old)
+    change[out_lap] = change.get(out_lap, 0.0) + missing
+    laps, shift = [], 0.0
+    for number, start, end, compound, age in car["laps"]:
+        after = shift + change.get(number, 0.0)
+        if number <= to and number > stop.lap:
+            compound, age = stop.before, worn + number - stop.lap
+        elif number > to and (number <= stop.lap or age == fresh + number - stop.lap - 1):
+            compound, age = stop.after, fresh + number - to - 1
+        laps.append([number, round(start + shift, 3), round(end + after, 3), compound, age])
+        shift = after
+    ends = {lap[0]: lap[2] for lap in laps}
+    visits = []
+    for entry, leave in car["stops"]:
+        lap = min(old, key=lambda number: abs(old[number][2] - entry))
+        moved = ends[to if lap == stop.lap else lap] - old[lap][2]
+        visits.append([round(entry + moved, 1), round(leave + moved, 1)])
+    return car | {"laps": laps, "stops": sorted(visits), "label": f"stops on lap {to}"}
+
+
 def finishing_position(
     race_laps: pd.DataFrame,
     classified: list[str],

@@ -417,6 +417,103 @@ def _pit_visits(rows: pd.DataFrame, start: float) -> list[list[float]]:
     ]
 
 
+def _replay_map(track: pd.DataFrame, map_corners: pd.DataFrame) -> dict:
+    return {
+        "track": np.round(track[["X", "Y"]].to_numpy(dtype=float)).astype(int).tolist(),
+        "corners": [
+            [round(float(x)), round(float(y)), str(label)]
+            for x, y, label in zip(
+                map_corners["X"], map_corners["Y"], map_corners["Label"], strict=True
+            )
+        ],
+    }
+
+
+def _padded(channel: pd.Series) -> list[int]:
+    return np.pad(channel.to_numpy(dtype=int), 1, mode="edge").tolist()
+
+
+def traced_laps(
+    laps: pd.DataFrame, telemetry: pd.DataFrame, drivers: list[str]
+) -> dict[str, pd.Series]:
+    """Each driver's fastest lap, if the speed trace on file is of that lap."""
+    best = {}
+    for driver in drivers:
+        own = laps[laps["Driver"] == driver].dropna(subset=["LapTimeSeconds"])
+        lasted = telemetry.loc[telemetry["Driver"] == driver, "Time"].max()
+        if own.empty or pd.isna(lasted):
+            continue
+        lap = own.loc[own["LapTimeSeconds"].idxmin()]
+        # A few traces are of a quicker lap that was deleted, or stop partway round.
+        if -0.05 < lap["LapTimeSeconds"] - lasted < 0.6:
+            best[driver] = lap
+    return best
+
+
+def lap_duel(
+    laps: pd.DataFrame,
+    telemetry: pd.DataFrame,
+    track: pd.DataFrame,
+    map_corners: pd.DataFrame,
+    drivers: list[str],
+    styles: Styles,
+) -> dict:
+    """The replay's data for the drivers' fastest laps, all started at the same moment.
+
+    Each car follows its own speed trace, so the gap between them changes corner by corner.
+    """
+    cars = []
+    for driver, best in traced_laps(laps, telemetry, drivers).items():
+        trace = telemetry[telemetry["Driver"] == driver]
+        seconds, compound = float(best["LapTimeSeconds"]), best.get("Compound")
+        age = best.get("TyreLife")
+        color, dash = driver_style(styles, driver)
+        # The trace starts and stops a few metres either side of the timing line.
+        times = trace["Time"].to_numpy(dtype=float)
+        speeds = trace["Speed"].to_numpy(dtype=float)
+        distances = trace["Distance"].to_numpy(dtype=float)
+        finish = distances[-1] + max(seconds - times[-1], 0) * speeds[-1] / 3.6
+        times = np.clip(np.concatenate([[0], times, [seconds]]) / seconds, 0, 1)
+        distances = np.concatenate([[0], distances, [finish]]) / finish
+        cars.append(
+            {
+                "code": driver,
+                "color": color,
+                "shape": TEAMMATE_SYMBOLS.get(dash, "circle"),
+                "out": False,
+                "unfinished": None,
+                "stops": [],
+                "laps": [
+                    [
+                        1,
+                        0,
+                        round(seconds, 3),
+                        compound if isinstance(compound, str) else None,
+                        int(age) if pd.notna(age) else None,
+                    ]
+                ],
+                "profile": [times.round(5).tolist(), distances.round(5).tolist()],
+                "speeds": _padded(trace["Speed"]),
+                "brakes": _padded(trace["Brake"]),
+                "throttles": _padded(trace["Throttle"]),
+            }
+        )
+    if not cars:
+        return {}
+    return {
+        "duel": True,
+        "laps": 1,
+        "end": max(car["laps"][0][2] for car in cars),
+        "phases": [],
+        "moments": [],
+        "radio": [],
+        **_replay_map(track, map_corners),
+        "profile": [[0, 1], [0, 1]],
+        "cars": cars,
+        "grid": [],
+    }
+
+
 def replay_data(
     laps: pd.DataFrame,
     track: pd.DataFrame,
@@ -427,9 +524,11 @@ def replay_data(
     total_laps: int = 0,
     grid: list[str] | None = None,
     messages: pd.DataFrame | None = None,
+    radio: pd.DataFrame | None = None,
 ) -> dict:
     """What the browser needs to replay a race: every lap's start and end, the tyres, the pit
-    visits, the key moments, the track outline, and how a lap's time spreads over its distance.
+    visits, the key moments, the team radio, the track outline, and how a lap's time spreads
+    over its distance.
 
     Times are seconds from the start. The browser places each car within its lap from the
     speed profile, so it can draw any moment, and works out gaps from the same numbers.
@@ -500,13 +599,12 @@ def replay_data(
             for kind, since, until, _ in phases
         ],
         "moments": [moment | {"t": round(moment["t"] - start, 1)} for moment in moments],
-        "track": np.round(track[["X", "Y"]].to_numpy(dtype=float)).astype(int).tolist(),
-        "corners": [
-            [round(float(x)), round(float(y)), str(label)]
-            for x, y, label in zip(
-                map_corners["X"], map_corners["Y"], map_corners["Label"], strict=True
-            )
+        "radio": [
+            [round(clip.Time - start, 1), clip.Driver, clip.Url]
+            for clip in (radio.sort_values("Time").itertuples() if radio is not None else [])
+            if 0 <= clip.Time - start <= end
         ],
+        **_replay_map(track, map_corners),
         "profile": [steps.round(4).tolist(), np.interp(steps, *profile).round(4).tolist()],
         "cars": cars,
         # Everyone is level at the start, so the tower opens in grid order.

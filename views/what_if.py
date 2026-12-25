@@ -99,6 +99,42 @@ def assumptions(model: what_if.Model, stop: what_if.Stop) -> str:
 {VALIDATION}"""
 
 
+def choose_stop(
+    race: races.Race, movable: dict[str, list[what_if.Stop]], name: str, moved_by: int = 5
+) -> tuple[str, what_if.Stop, int] | None:
+    """The driver, the stop and the lap to move it to, or None once it has said why not."""
+    drivers = [driver for driver, stops in movable.items() if stops]
+    if not drivers:
+        st.info("No tyre stops in this race can be moved.")
+        return None
+
+    left, right = st.columns(2)
+    driver = left.selectbox(
+        "Driver",
+        drivers,
+        index=drivers.index(favourite()) if favourite() in drivers else 0,
+        key=race_key(race, f"{name}_driver"),
+    )
+    stop = right.selectbox(
+        "Stop to move",
+        movable[driver],
+        format_func=stop_label,
+        key=race_key(race, f"{name}_stop_{driver}"),
+    )
+    if stop.earliest == stop.latest:
+        st.info("This stop has no room to move between the laps around it.")
+        return None
+    earlier = max(stop.earliest, stop.lap - moved_by)
+    to = st.slider(
+        "Pits at the end of lap",
+        stop.earliest,
+        max(stop.latest, stop.earliest),
+        min(earlier if earlier != stop.lap else stop.lap + moved_by, stop.latest),
+        key=race_key(race, f"{name}_lap_{driver}_{stop.lap}"),
+    )
+    return driver, stop, to
+
+
 @st.fragment
 def what_if_section(race: races.Race, bundle_version: str) -> None:
     reason, movable, model = data.what_if_inputs(
@@ -107,36 +143,10 @@ def what_if_section(race: races.Race, bundle_version: str) -> None:
     if reason:
         st.info(f"No what-if for this race. {reason}")
         return
-    drivers = [driver for driver, stops in movable.items() if stops]
-    if not drivers:
-        st.info("No tyre stops in this race can be moved.")
+    chosen = choose_stop(race, movable, "whatif")
+    if chosen is None:
         return
-
-    left, right = st.columns(2)
-    driver = left.selectbox(
-        "Driver",
-        drivers,
-        index=drivers.index(favourite()) if favourite() in drivers else 0,
-        key=race_key(race, "whatif_driver"),
-    )
-    stops = movable[driver]
-    stop = right.selectbox(
-        "Stop to move",
-        stops,
-        format_func=stop_label,
-        key=race_key(race, f"whatif_stop_{driver}"),
-    )
-    if stop.earliest == stop.latest:
-        st.info("This stop has no room to move between the laps around it.")
-        return
-    earlier = max(stop.earliest, stop.lap - 5)
-    to = st.slider(
-        "Pits at the end of lap",
-        stop.earliest,
-        max(stop.latest, stop.earliest),
-        min(earlier if earlier != stop.lap else stop.lap + 5, stop.latest),
-        key=race_key(race, f"whatif_lap_{driver}_{stop.lap}"),
-    )
+    driver, stop, to = chosen
 
     try:
         result = what_if.move(race.laps, model, driver, stop, to)
