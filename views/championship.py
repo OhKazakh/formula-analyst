@@ -7,6 +7,7 @@ import streamlit as st
 from src import championship, countdown, races, seasons
 from src.charts import FALLBACK_COLOR
 from views import data, hero, logos, recap, theme
+from views.calendar_download import calendar_download
 from views.compare import compare_view
 from views.links import driver_href, requested, requested_int
 from views.rewrite_tab import rewrite_view
@@ -637,6 +638,7 @@ def render() -> None:
     season: seasons.Season = data.season(year, bundle_version)
     rounds = season.completed_rounds
     show_countdown(years[0], years, bundle_version)
+    calendar_download()
     if not rounds:
         st.title(f"{year} Championship")
         st.info("No races have been run this season yet.")
