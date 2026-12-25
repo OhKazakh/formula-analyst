@@ -474,7 +474,9 @@ def drivers_view(season: seasons.Season, after: int, colors: dict[str, str]) -> 
             ),
             config={"displayModeBar": False},
         )
-    st.caption("Race and sprint points combined. Hover a cell for the finishing positions.")
+    st.caption(
+        "Race and sprint points combined. Hover over or tap a cell for the finishing positions."
+    )
 
 
 def penalties_text(penalties: dict[str, float]) -> str:
@@ -532,7 +534,7 @@ def teams_view(season: seasons.Season, after: int, colors: dict[str, str]) -> No
         )
     st.caption(
         "Points scored by both cars, race and sprint combined, so penalties applied to the "
-        "standings don't show here. Hover a cell for the finishing positions."
+        "standings don't show here. Hover over or tap a cell for the finishing positions."
     )
 
 

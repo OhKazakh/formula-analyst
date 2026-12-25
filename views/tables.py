@@ -69,6 +69,10 @@ STYLE = (
   content: ""; display: block; height: 100%; width: var(--share); border-radius: inherit;
   background: var(--color, #E10600);
 }
+@media (max-width: 640px) {
+  .table-scroll :is(th button, td) { padding-left: 8px; padding-right: 8px; }
+  .table-scroll td.name { white-space: normal; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .table-scroll table:not(.still) tbody tr { animation: row-in 0.35s ease-out backwards; }
   .table-scroll table:not(.still) .meter i::before {

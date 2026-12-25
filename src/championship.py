@@ -5,7 +5,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-from src.charts import FALLBACK_COLOR, OUTLINE, PLOTLY_DASHES, Styles
+from src.charts import FALLBACK_COLOR, OUTLINE, PLOTLY_DASHES, Styles, finish
 
 RACE_POINTS = (25, 18, 15, 12, 10, 8, 6, 4, 2, 1)
 FASTEST_LAP_SEASONS = range(2019, 2025)
@@ -378,14 +378,7 @@ def comparison_figure(lines: dict[str, pd.DataFrame]) -> go.Figure:
                 hovertemplate=f"{label} · round %{{x}}<br>%{{y}} points<extra></extra>",
             )
         )
-    figure.update_layout(
-        height=420,
-        margin={"l": 10, "r": 10, "t": 10, "b": 10},
-        xaxis_title="Round",
-        yaxis_title="Points",
-        showlegend=True,
-    )
-    return figure
+    return finish(figure, 420, xaxis_title="Round", yaxis_title="Points", showlegend=True)
 
 
 def points_by_round(results: pd.DataFrame, by: str = "Driver") -> pd.DataFrame:
@@ -519,11 +512,4 @@ def _progression(
                 hovertemplate=f"{name} · %{{x}}<br>%{{y}} points<extra></extra>",
             )
         )
-    figure.update_layout(
-        height=480,
-        margin={"l": 10, "r": 10, "t": 10, "b": 10},
-        yaxis_title="Points",
-        xaxis={"tickangle": -45},
-        legend={"orientation": "v"},
-    )
-    return figure
+    return finish(figure, 480, yaxis_title="Points", xaxis={"tickangle": -45})

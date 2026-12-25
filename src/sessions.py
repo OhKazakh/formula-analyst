@@ -171,4 +171,6 @@ def gap_figure(
             figure.add_hline(y=cutoff - 0.5, line={"color": OUTLINE, "width": 1, "dash": "dot"})
     figure.update_yaxes(autorange="reversed", title=None)
     figure.update_xaxes(title=axis, rangemode="tozero")
-    return finish(figure, max(320, 24 * len(timed) + 80), showlegend=False)
+    # The gap beside the longest bar needs room, or a phone cuts it off.
+    margin = {"l": 10, "r": 52, "t": 30, "b": 10}
+    return finish(figure, max(320, 24 * len(timed) + 80), showlegend=False, margin=margin)
