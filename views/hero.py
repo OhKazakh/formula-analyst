@@ -189,10 +189,11 @@ def show(
         f'<div class="label">{html.escape(label)}</div></div>'
         for value, label in facts
     )
+    figures = f'<div class="facts">{figures}</div>' if facts else ""
     st.html(
         f'{STYLE}<div class="hero-frame"><div class="hero" style="--team:{fill};--ink:{ink}">'
         f'<div class="title"><h1>{html.escape(title)}</h1>'
         f'<div class="details">{html.escape(details)}</div></div>'
         f'{aside}{winner}<div class="chasers">{chasers}</div>'
-        f'<div class="facts">{figures}</div></div></div>'
+        f"{figures}</div></div>"
     )

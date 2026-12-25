@@ -11,7 +11,7 @@ from views.loading import loading
 from views.long_runs_tab import long_runs_tab
 from views.overview_tab import overview_tab
 from views.pace_tab import pace_tab, practice_pace_tab
-from views.replay_tab import replay_tab
+from views.replay_tab import linked_race, replay_tab
 from views.results_tab import practice_tab, qualifying_tab
 from views.ruler import pick_round, pick_season, round_stops
 from views.sectors_tab import sectors_tab
@@ -37,6 +37,16 @@ TABS = {
 }
 SESSION_CHOICE = "session_choice"
 EVENT_CHOICE = "event_choice"
+RESULT_HIDDEN = "hidden"
+
+
+# Links from Races worth watching ask for this, until the result is asked for.
+def hiding_result() -> bool:
+    return requested("result") == RESULT_HIDDEN
+
+
+def show_result() -> None:
+    st.session_state["requested:result"] = ""
 
 
 # The app opens on the most recent race, not a weekend still under way.
@@ -111,6 +121,9 @@ def controls(row: DeltaGenerator, bundle_version: str) -> tuple[int, str, str]:
         )
 
     stops = round_stops(season, bundled_season(year, bundle_version))
+    if hiding_result():
+        # The colours are the winning teams'.
+        stops = [stop | {"color": FALLBACK_COLOR} for stop in stops]
     event = pick_round(f"race_ruler:{year}", "Grand Prix", stops, events, choose_event)
     st.session_state[EVENT_CHOICE] = event
     names = event_sessions(year, event, bundle_version)
@@ -190,7 +203,9 @@ def race_facts(summary: analysis.RaceSummary) -> list[hero.Fact]:
     return facts
 
 
-def header(race: races.Race, facts: list[hero.Fact], season: seasons.Season | None) -> None:
+def header(
+    race: races.Race, facts: list[hero.Fact], season: seasons.Season | None, hidden: bool
+) -> None:
     details = [f"Round {race.round_number}"]
     if season is not None:
         details[0] += f" of {int(season.schedule['Round'].max())}"
@@ -204,7 +219,10 @@ def header(race: races.Race, facts: list[hero.Fact], season: seasons.Season | No
         details.append(plural(race.total_laps, "lap"))
 
     places, colors = [], []
-    for position, (driver, name, team) in enumerate(podium(race, season), start=1):
+    leaders = podium(race, season)
+    if hidden:
+        leaders, places, facts = [], ['<div class="name">Result hidden</div>'], []
+    for position, (driver, name, team) in enumerate(leaders, start=1):
         color = race.driver_styles.get(driver, {}).get("color", FALLBACK_COLOR)
         colors.append(color)
         places.append(hero.place(f"P{position}", name, team, color, team))
@@ -258,7 +276,9 @@ def render() -> None:
             st.stop()
 
     remember(year, race.round_number)
-    favourite = pick_favourite(row, race.drivers)
+    hidden = hiding_result() and linked_race(race)
+    # The drivers are in finishing order.
+    favourite = pick_favourite(row, sorted(race.drivers) if hidden else race.drivers)
     season = bundled_season(year, bundle_version)
     kind = session_kind(session)
     summary = analysis.race_summary(race.laps, race.order[0] if race.order else "")
@@ -266,8 +286,10 @@ def render() -> None:
         facts = race_facts(summary)
     else:
         facts = qualifying_facts(race) if kind == "qualifying" else practice_facts(race)
-    header(race, facts, season)
-    if kind == "race":
+    header(race, facts, season, hidden)
+    if hidden:
+        st.button("Show result", icon=":material/visibility:", on_click=show_result)
+    elif kind == "race":
         summary_button(race, summary, season)
 
     clean = analysis.representative_laps(race.laps)
@@ -285,6 +307,8 @@ def render() -> None:
     if session != races.RACE:
         params["session"] = races.slugify(session)
     params["tab"] = st.session_state.get(key, labels[0]).lower()
+    if hidden:
+        params["result"] = RESULT_HIDDEN
     st.query_params.from_dict(params | ({"driver": favourite} if favourite else {}))
 
     views = {
