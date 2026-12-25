@@ -17,6 +17,7 @@ How the app works out the numbers it shows.
 - **Gap to the leader** is the time between each driver and the leader crossing the timing line at the end of a lap. Safety car and virtual safety car laps are the leader's laps that ran under them.
 - **Timing screen.** Each car's state is taken when it completes the chosen lap, so lapped cars show their previous lap, and the order is the order on track. A car is out once it stops completing laps before the winner takes the flag. Best laps only count laps that stood, so deleted times are left out.
 - **Race replay** positions come from each lap's start and end times. Within a lap, cars follow the speed profile of the winner's fastest lap, so they slow down in corners rather than moving at constant speed. The order shown is the order on track, before any penalties. Track outlines come from the MultiViewer circuit data that FastF1 uses. A race saved without one uses the same Grand Prix's outline from the nearest year with a lap length within 2%; the 2020 Sakhir and 2026 Spanish Grand Prix have none.
+- **Replay extras.** Track heights are measured from OpenF1 car positions (`scripts/measure_heights.py`) and drawn three times taller than they are; circuits last raced before 2023 have none. Qualifying laps use each driver's own speed trace. The ghost car takes its lap times from the pit stop model in the Strategy tab, so it is an estimate: the other cars and any safety cars stay as they were. Radio clips sit at the time they were published.
 
 ## Pace and telemetry
 
