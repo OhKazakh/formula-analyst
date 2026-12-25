@@ -16,7 +16,7 @@ UNDERCUT_WINDOW = 5
 MIN_STINT = 5
 MIN_FIELD = 3  # fewer cars than this on a lap and the field's pace is one driver's noise
 SOFTEST_FIRST = ("SOFT", "MEDIUM", "HARD")
-STOP_COLUMNS = ["Driver", "Team", "Lap", "PitLane", "TimeLost", "From", "To"]
+STOP_COLUMNS = ["Driver", "Team", "Lap", "PitLane", "TimeLost", "LostBeforeLine", "From", "To"]
 UNDERCUT_COLUMNS = ["Lap", "Attacker", "Defender", "Gap", "Worked"]
 HOVER_GAP = " · +%{customdata:.1f} s<extra></extra>"
 
@@ -59,6 +59,8 @@ def pit_stops(laps: pd.DataFrame) -> pd.DataFrame:
                     "Lap": int(in_lap["LapNumber"]),
                     "PitLane": pit_lane,
                     "TimeLost": lost,
+                    "LostBeforeLine": in_lap["LapTimeSeconds"]
+                    - field.get(in_lap["LapNumber"], np.nan),
                     "From": in_lap["Compound"],
                     "To": out_lap["Compound"],
                 }
@@ -85,7 +87,7 @@ class Rejoin:
     position_after: int
     ahead: tuple[str, float] | None  # the car ahead and how far ahead of the driver
     behind: tuple[str, float] | None  # the car behind and how far behind the driver
-    gaps: pd.DataFrame  # everyone's gap to the leader at the end of the lap
+    others: pd.DataFrame  # everyone else's gap, with the stop added for cars pitting too
     actual_position: int | None  # where the driver came out if they really stopped on this lap
 
 
@@ -98,9 +100,10 @@ def rejoin(laps: pd.DataFrame, stops: pd.DataFrame, driver: str, lap: int) -> Re
     """Where a driver comes out if they pit at the end of `lap`.
 
     Their gap to the leader at the line plus the race's pit loss, set among everyone else's
-    gaps on that lap. It assumes the others keep their gaps for the lap the stop takes,
-    the usual pit-window estimate. A stop under a safety car or VSC costs less, so the loss
-    comes from stops made in the same conditions when there are any.
+    gaps on that lap. Cars that really pitted on the lap lose that time too, less the part
+    already in their gap from slowing for the pit lane before the line. The rest are assumed
+    to keep their gaps. A stop under a safety car or VSC costs less, so the loss comes from
+    stops made in the same conditions when there are any.
     """
     neutral = _neutral(laps)
     under = lap in neutral or lap + 1 in neutral
@@ -116,8 +119,13 @@ def rejoin(laps: pd.DataFrame, stops: pd.DataFrame, driver: str, lap: int) -> Re
     if own.empty:
         return None
     gap = float(own["Gap"].iloc[0])
-    after = gap + loss
+    before_line = same["LostBeforeLine"].dropna()
+    still_to_lose = loss - (float(before_line.median()) if not before_line.empty else 0.0)
+    pitting = set(laps.loc[(laps["LapNumber"] == lap) & laps["PitInTime"].notna(), "Driver"])
+    after = gap + (still_to_lose if driver in pitting else loss)
     others = on_lap[on_lap["Driver"] != driver]
+    others = others.assign(Gap=others["Gap"] + still_to_lose * others["Driver"].isin(pitting))
+    others = others.sort_values("Gap")
     in_front, behind = others[others["Gap"] <= after], others[others["Gap"] > after]
     actual = None
     if not stops[(stops["Driver"] == driver) & (stops["Lap"] == lap)].empty:
@@ -141,7 +149,7 @@ def rejoin(laps: pd.DataFrame, stops: pd.DataFrame, driver: str, lap: int) -> Re
         behind=(behind.iloc[0]["Driver"], float(behind.iloc[0]["Gap"]) - after)
         if not behind.empty
         else None,
-        gaps=on_lap,
+        others=others,
         actual_position=actual,
     )
 
@@ -173,7 +181,7 @@ def rejoin_figure(result: Rejoin, styles: analysis.Styles, lap_time: float) -> g
             showlegend=False,
         )
     )
-    others = result.gaps[result.gaps["Driver"] != result.driver]
+    others = result.others
     marker_colors = [driver_style(styles, driver)[0] for driver in others["Driver"]]
     figure.add_trace(
         go.Scatterpolar(
