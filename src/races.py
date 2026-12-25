@@ -319,7 +319,7 @@ def read_optional(path: Path, columns: list[str]) -> pd.DataFrame:
     return pd.read_parquet(path) if path.exists() else pd.DataFrame(columns=columns)
 
 
-def read_race(path: Path) -> Race:
+def read_race(path: Path, telemetry: bool = True) -> Race:
     meta = json.loads((path / "race.json").read_text())
     track = read_optional(path / "track.parquet", TRACK_COLUMNS)
     race = Race(
@@ -329,7 +329,7 @@ def read_race(path: Path) -> Race:
         total_laps=meta["total_laps"],
         order=meta["order"],
         laps=tyre_stints(pd.read_parquet(path / "laps.parquet")),
-        telemetry=pd.read_parquet(path / "telemetry.parquet"),
+        telemetry=pd.read_parquet(path / "telemetry.parquet") if telemetry else pd.DataFrame(),
         corners=pd.DataFrame(meta["corners"], columns=CORNER_COLUMNS),
         driver_styles=meta["driver_styles"],
         compound_colors=meta["compound_colors"],
