@@ -26,7 +26,9 @@ def ranked_races(bundle_version: str) -> pd.DataFrame:
 
 def render() -> None:
     st.title("Races worth watching")
-    st.write("Past races, best to watch first. No results here.")
+    st.write(
+        "Past races, best to watch first. No results here, and the replays open with theirs hidden."
+    )
     table = ranked_races(data.bundle_version())
     if table.empty:
         st.info("No races are saved yet.")
@@ -36,15 +38,11 @@ def render() -> None:
     if year != ALL_SEASONS:
         table = table[table["Season"] == year]
     table = table.head(SHOWN)
-    st.warning(
-        "The replay's page shows the result at the top. Look away until the race starts playing.",
-        icon=":material/visibility_off:",
-    )
     # A list, not a table: on a phone a table cuts the reasons off.
     lines = []
     for row in table.to_dict("records"):
         name, slug = row["Grand Prix"], races.slugify(row["Grand Prix"])
-        link = f"./?season={row['Season']}&race={slug}&tab=replay"
+        link = f"./?season={row['Season']}&race={slug}&tab=replay&result=hidden"
         lines.append(
             f"1. **{row['Season']} {name.removesuffix(' Grand Prix')}** · [Watch]({link})  \n"
             f"   {row['Why']}"

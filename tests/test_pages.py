@@ -1,12 +1,14 @@
 """Pages opened on the bundled data that once crashed or showed the wrong thing."""
 
 import json
+import re
 from pathlib import Path
 
 import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from src.charts import FALLBACK_COLOR
 from views import overview_tab
 
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
@@ -372,3 +374,47 @@ def test_a_bad_ghost_link_opens_the_replay_without_a_ghost(race, change):
     assert not app.toggle[0].value
     assert not app.info
     assert '"ghost": {' not in app.get("iframe")[0].proto.srcdoc
+
+
+def test_a_replay_from_races_worth_watching_hides_the_result_until_asked():
+    link = {"season": "2025", "race": "austrian-grand-prix", "tab": "replay", "result": "hidden"}
+    app = AppTest.from_file(APP, default_timeout=120)
+    app.query_params.update(link)
+    app.run()
+    assert not app.exception
+
+    def header():
+        return next(
+            block.proto.body for block in app.get("html") if "hero-frame" in block.proto.body
+        )
+
+    def ruler_colours():
+        ruler = next(c for c in app.get("bidi_component") if "Austrian" in str(c.proto))
+        return set(re.findall(r'"color": ?"(#\w+)"', ruler.proto.json))
+
+    assert "Result hidden" in header()
+    assert "Norris" not in header() and "Fastest lap" not in header()
+    assert ruler_colours() == {FALLBACK_COLOR}
+    drivers = app.selectbox(key="favourite_picker").options[1:]
+    assert drivers == sorted(drivers)
+    # Reloading the page must not bring the result back.
+    assert app.query_params["result"] == ["hidden"]
+
+    next(button for button in app.button if button.label == "Show result").click().run()
+    assert not app.exception
+    assert "Norris" in header()
+    assert len(ruler_colours()) > 1
+    assert "result" not in app.query_params
+    assert app.session_state["race_tab:race"] == "Replay"
+
+
+def test_races_worth_watching_links_hide_the_result():
+    def page():
+        from views import watch_page
+
+        watch_page.render()
+
+    app = AppTest.from_function(page, default_timeout=120).run()
+    assert not app.exception
+    listed = next(block.value for block in app.markdown if "[Watch]" in block.value)
+    assert listed.count("[Watch]") == listed.count("&tab=replay&result=hidden)")
