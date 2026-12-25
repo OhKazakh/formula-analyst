@@ -1,5 +1,6 @@
 """Pages opened on the bundled data that once crashed or showed the wrong thing."""
 
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -298,3 +299,29 @@ def test_sectors_leave_out_deleted_laps():
 
     best = app.dataframe[1].value.set_index("Driver")
     assert best.loc["PIA", "Fastest lap"] == "1:05.048"
+
+
+@pytest.mark.parametrize(
+    ("race", "linked"),
+    [("austrian-grand-prix", True), ("british-grand-prix", False)],
+    ids=["the linked race", "another race"],
+)
+def test_a_replay_link_starts_only_its_own_race_at_its_lap(race, linked):
+    def moment(race):
+        from types import SimpleNamespace
+
+        import streamlit as st
+
+        from views import replay_tab
+
+        shown = SimpleNamespace(year=2025, event=race.replace("-", " "), session="Race")
+        cars = [{"laps": [[1, 0.0, 90.0], [2, 90.0, 180.0]]}, {"laps": [[2, 91.0, 182.0]]}]
+        st.json(replay_tab.linked_moment({"cars": cars}, shown))
+
+    app = AppTest.from_function(moment, args=(race,))
+    link = {"season": "2025", "race": "austrian-grand-prix", "lap": "2", "follow": "NOR"}
+    app.query_params.update(link)
+    app.run()
+    assert not app.exception
+    expected = {"from": 90.0, "favourite": "NOR"} if linked else {}
+    assert json.loads(app.json[0].value) == expected

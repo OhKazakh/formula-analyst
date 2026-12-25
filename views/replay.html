@@ -52,7 +52,7 @@ html, body { margin: 0; background: transparent; color: var(--text); font-family
 canvas { flex: 1; min-height: 0; width: 100%; display: block; }
 /* The 3D track is drawn under the map, which keeps the cars, labels and pointer. */
 #ground { position: absolute; pointer-events: none; }
-#ground[hidden], #solid[hidden], #ride[hidden], .jumps[hidden], .clock[hidden] { display: none; }
+#ground[hidden], #solid[hidden], #ride[hidden], #copy[hidden], .jumps[hidden], .clock[hidden] { display: none; }
 #map { position: relative; }
 #map.solid { touch-action: pan-y; }
 .controls { display: flex; align-items: center; gap: 10px; padding-top: 6px; flex-wrap: wrap; }
@@ -153,6 +153,10 @@ input[type=range]:focus-visible { outline: 2px solid var(--red); outline-offset:
   .chip { font-size: 14px; padding: 4px 9px; }
   .controls { gap: 6px; }
   .clock { display: none; }
+  .speeds { order: 1; }
+  /* Its lines of text need a taller frame, not a smaller map; views/theme.py makes room. */
+  .replay.haunted { height: calc(/*HEIGHT*/px + 100px); }
+  .haunted .stage { height: 620px; }
   .tower { width: auto; flex: 1; min-height: 0; }
 }
 @media (hover: none) {
@@ -203,6 +207,7 @@ input[type=range]:focus-visible { outline: 2px solid var(--red); outline-offset:
       </div>
       <div class="speeds" id="speeds" role="group" aria-label="Playback speed"></div>
       <span class="clock" id="clock"></span>
+      <button id="copy" title="Copy a link that opens the replay at this lap" hidden>Copy link</button>
     </div>
   </div>
   <aside class="tower" aria-label="Running order and key moments">
@@ -222,6 +227,7 @@ const DATA = /*DATA*/;
 // Race seconds played per second. At 20x a lap takes four or five seconds.
 const SPEEDS = DATA.duel ? [["¼×", 0.25], ["½×", 0.5], ["Real time", 1], ["5×", 5]]
   : [["Real time", 1], ["5×", 5], ["20×", 20], ["60×", 60]];
+const TOUCH = matchMedia("(hover: none)").matches, PRESS = TOUCH ? "tap" : "click";
 const STOPPAGE = 15; // nothing happens under a red flag, so it plays this much faster
 const GRID_GAP = 8; // metres between grid slots
 const LETTERS = {SOFT: "S", MEDIUM: "M", HARD: "H", INTERMEDIATE: "I", WET: "W", HYPERSOFT: "HS",
@@ -703,12 +709,12 @@ function listMoments() {
     + DATA.phases.map(([kind, start, end]) => `<i class="phase ${kind}" style="left:${share(start)};width:${share(end - start)}"></i>`).join("")
     + moments.filter(({kind}) => !STATUS[kind]).map(({t, kind}) => `<i class="moment ${kind}" style="left:${share(t)}"></i>`).join("");
   const kinds = new Set(DATA.phases.map(([kind]) => kind)), caution = kinds.has("SC") || kinds.has("VSC");
-  document.getElementById("key").innerHTML = '<span><i class="tick"></i>Key moment (point at one to see it)</span>'
+  document.getElementById("key").innerHTML = '<span><i class="tick"></i>Key moment (' + (TOUCH ? "tap" : "point at") + ' one to see it)</span>'
     + (stops.length ? `<span><i class="tick pit"></i>${safe(car.code)} pit stop</span>` : "")
     + (caution ? "<span><i></i>Safety car</span>" : "") + (kinds.has("RED") ? '<span><i class="RED"></i>Red flag</span>' : "");
   listRadio();
   marks.innerHTML += heard.map(({t}) => `<i class="moment radio" style="left:${share(t)}"></i>`).join("");
-  if (heard.length) document.getElementById("key").innerHTML += `<span><i class="dot"></i>${picked ? `${safe(picked)} radio` : "Team radio"} (click to play)</span>`;
+  if (heard.length) document.getElementById("key").innerHTML += `<span><i class="dot"></i>${picked ? `${safe(picked)} radio` : "Team radio"} (${PRESS} to play)</span>`;
   if (DATA.duel) document.getElementById("key").innerHTML = "";
   list.innerHTML = moments.map(({lap, text}) => `<button><span>Lap ${lap}</span>${safe(text)}</button>`).join("")
     || "Nothing changed at the front, and there were no stoppages.";
@@ -716,7 +722,7 @@ function listMoments() {
 }
 // Team radio, with one player so that starting a clip stops the last.
 const clips = (DATA.radio || []).map(([t, code, url]) => ({t, code, url, car: cars.find(car => car.code === code)}))
-  .filter(({car}) => car).map(clip => ({...clip, lap: state(clip.car, clip.t).lap.number, text: `${clip.code} radio, click to play`}));
+  .filter(({car}) => car).map(clip => ({...clip, lap: state(clip.car, clip.t).lap.number, text: `${clip.code} radio, ${PRESS} to play`}));
 const player = new Audio(), radio = document.getElementById("radio");
 let heard = [], clip = null;
 function listRadio() {
@@ -906,6 +912,27 @@ document.addEventListener("keydown", event => {
   }
 });
 
+// A link to the lap on screen, following the same driver. A moved pit stop isn't part of it.
+const copyButton = document.getElementById("copy");
+copyButton.hidden = !DATA.link;
+copyButton.addEventListener("click", async () => {
+  const lap = Math.min(DATA.laps, Math.floor(order(time)[0].state.progress) + 1);
+  const page = window.parent.location;
+  // Streamlit Cloud serves the app itself from "/~/+/", inside the page people visit.
+  const url = `${page.origin}${page.pathname.replace("/~/+", "")}?${new URLSearchParams({...DATA.link, lap, ...(picked && {follow: picked})})}`;
+  let copied = true;
+  try { await navigator.clipboard.writeText(url); }
+  catch {
+    const box = document.body.appendChild(document.createElement("textarea"));
+    box.value = url;
+    box.select();
+    copied = document.execCommand("copy");
+    box.remove();
+  }
+  copyButton.textContent = copied ? `Lap ${lap} copied` : "Couldn't copy";
+  setTimeout(() => { copyButton.textContent = "Copy link"; }, 2000);
+});
+
 const speeds = document.getElementById("speeds");
 // The filled colour is not the only sign of the chosen option.
 const select = (button, on) => { button.classList.toggle("on", on); button.setAttribute("aria-pressed", on); };
@@ -959,6 +986,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 new ResizeObserver(resize).observe(canvas);
+if (ghost) document.querySelector(".replay").classList.add("haunted");
 document.querySelector('[data-panel="radio"]').hidden = !clips.length;
 if (DATA.duel) {
   document.querySelector(".jumps").hidden = document.getElementById("clock").hidden = true;

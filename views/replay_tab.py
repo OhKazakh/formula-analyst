@@ -7,6 +7,7 @@ import streamlit as st
 
 from src import analysis, circuits, races, what_if
 from views import data
+from views.links import requested, requested_int
 from views.loading import loading
 from views.state import favourite, race_key
 from views.what_if import choose_stop
@@ -105,6 +106,26 @@ def add_ghost(replay: dict, race: races.Race, bundle_version: str) -> dict:
     }
 
 
+def share_params(race: races.Race) -> dict[str, str]:
+    params = {"season": str(race.year), "race": races.slugify(race.event)}
+    if race.session != races.RACE:
+        params["session"] = races.slugify(race.session)
+    return params | {"tab": "replay"}
+
+
+def linked_moment(replay: dict, race: races.Race) -> dict:
+    """Where a shared link starts this replay, and who it follows; empty on any other race."""
+    params = share_params(race)
+    if any(requested(name) != params.get(name, "") for name in ("season", "race", "session")):
+        return {}
+    lap = requested_int("lap")
+    starts = [row[1] for car in replay["cars"] for row in car["laps"] if row[0] == lap]
+    if not starts:
+        return {}
+    follow = {"favourite": requested("follow")} if requested("follow") else {}
+    return {"from": max(min(starts), 0)} | follow
+
+
 @st.fragment
 def replay_tab(race: races.Race, bundle_version: str) -> None:
     st.header("How did the race unfold on track?")
@@ -144,6 +165,7 @@ def replay_tab(race: races.Race, bundle_version: str) -> None:
             st.info("There are no lap times to replay for this session.")
             return
         replay = replay | {"compounds": race.compound_colors, "favourite": favourite() or ""}
+        replay |= linked_moment(replay, race) | {"link": share_params(race)}
         if moved:
             replay = add_ghost(replay, race, bundle_version)
     heights = track_heights(race.track, race_location(race, bundle_version))
@@ -151,7 +173,8 @@ def replay_tab(race: races.Race, bundle_version: str) -> None:
     # The data sits inside a script tag, so a "</" in it must not close the tag.
     payload = json.dumps(replay).replace("</", "<\\/")
     page = TEMPLATE.read_text().replace("/*DATA*/", payload).replace("/*HEIGHT*/", str(HEIGHT))
-    st.iframe(page, height=HEIGHT + 8)
+    with st.container(key="replay-ghost" if moved else "replay-frame"):
+        st.iframe(page, height=HEIGHT + 8)
     with st.expander("How the replay works"):
         st.markdown(
             (

@@ -278,6 +278,8 @@ def render() -> None:
     )
     tabs = st.tabs(labels, default=default, key=key, on_change="rerun")
     remember_tab(key, st.session_state.get(key, default or labels[0]))
+    # The replay's link says where to start; read it before the address is rewritten without it.
+    requested("lap"), requested("follow")
     params = {"season": str(year), "race": races.slugify(event)}
     if session != races.RACE:
         params["session"] = races.slugify(session)
