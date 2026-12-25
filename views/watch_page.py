@@ -40,21 +40,16 @@ def render() -> None:
         "The replay's page shows the result at the top. Look away until the race starts playing.",
         icon=":material/visibility_off:",
     )
-    st.dataframe(
-        {
-            "Grand Prix": [
-                f"{row.Season} {row._2.removesuffix(' Grand Prix')}" for row in table.itertuples()
-            ],
-            "Replay": [
-                f"./?season={year}&race={races.slugify(event)}&tab=replay"
-                for year, event in zip(table["Season"], table["Grand Prix"], strict=True)
-            ],
-            "Why watch it": table["Why"].tolist(),
-        },
-        column_config={"Replay": st.column_config.LinkColumn(display_text="Watch", width="small")},
-        hide_index=True,
-        width="stretch",
-    )
+    # A list, not a table: on a phone a table cuts the reasons off.
+    lines = []
+    for row in table.to_dict("records"):
+        name, slug = row["Grand Prix"], races.slugify(row["Grand Prix"])
+        link = f"./?season={row['Season']}&race={slug}&tab=replay"
+        lines.append(
+            f"1. **{row['Season']} {name.removesuffix(' Grand Prix')}** · [Watch]({link})  \n"
+            f"   {row['Why']}"
+        )
+    st.markdown("\n".join(lines))
     st.caption(
         "Ranked on overtakes, changes of lead and how close the finish was. Only passes on the "
         "track count, worked out from the order at the end of each lap, so a pass undone on the "

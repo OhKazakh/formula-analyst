@@ -34,9 +34,7 @@ def test_pit_stops_and_neutralised_laps_are_not_passes():
 
 
 def test_rank_puts_the_busier_race_first_and_says_why():
-    stats = pd.DataFrame(
-        {"Overtakes": [1, 40], "LeadChanges": [0, 3], "Gap": [float("nan"), 0.5]}
-    )
+    stats = pd.DataFrame({"Overtakes": [1, 40], "LeadChanges": [0, 3], "Gap": [float("nan"), 0.5]})
     ranked = watch.rank(stats)
     assert ranked.index.tolist() == [1, 0]
     assert ranked["Why"].tolist() == [

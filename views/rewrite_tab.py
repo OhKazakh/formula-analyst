@@ -89,8 +89,13 @@ def rewrite_view(season: seasons.Season, after: int) -> None:
                 "Pos": new["Position"],
                 "Driver": new["Name"],
                 "Points": new["Points"],
-                "Real pos": new["Driver"].map(before["Position"]).astype("Int64"),
-                "Real points": new["Driver"].map(before["Points"]),
+                # One column, so the real season still fits on a phone.
+                "Real": [
+                    f"P{before.at[code, 'Position']}, {before.at[code, 'Points']:g}"
+                    if code in before.index
+                    else ""
+                    for code in new["Driver"]
+                ],
             }
         ),
         hide_index=True,
