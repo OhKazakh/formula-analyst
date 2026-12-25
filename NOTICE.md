@@ -2,9 +2,9 @@
 
 Formula Analyst is an unofficial, non-commercial fan project. It is not affiliated with, endorsed by or sponsored by Formula 1, the FIA, any team or any driver.
 
-## What the MIT licence covers
+## What the licence covers
 
-The [MIT License](LICENSE) covers the source code in this repository only. It does not cover:
+The source code is copyright Danial, all rights reserved: see [LICENSE](LICENSE). That covers the code in this repository only, not:
 
 - Formula 1 timing, results or other race data, including the derived files in `data/`. These come from the sources below, and their own terms apply.
 - Names, logos and other marks of Formula 1, the FIA, teams, drivers, sponsors or circuits.
@@ -25,7 +25,7 @@ F1, FORMULA 1, FORMULA ONE, GRAND PRIX and related marks are trademarks of Formu
 
 ## Animation
 
-[GSAP](https://gsap.com) in `front/` is used under its own [standard licence](https://gsap.com/standard-license), not the MIT License.
+[GSAP](https://gsap.com) in `front/` is used under its own [standard licence](https://gsap.com/standard-license).
 
 [Three.js](https://threejs.org), bundled in `static/`, is used under its own MIT License, © Three.js Authors.
 

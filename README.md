@@ -73,4 +73,4 @@ ruff check .
 
 Timing data comes from FastF1 up to October 2026 and from OpenF1 since, results and standings from the [Jolpica F1 API](https://github.com/jolpica/jolpica-f1), and circuit corners from the MultiViewer circuit API through FastF1. Teams are shown by colour and initials; no team or series logos are used. [Archivo](https://fonts.google.com/specimen/Archivo) is used under the SIL Open Font License. This is an unofficial, non-commercial project and isn't affiliated with any racing series or its rights holders.
 
-The code is released under the [MIT License](LICENSE). The licence covers the code only, not F1 data, names or marks: see [NOTICE.md](NOTICE.md).
+The code is copyright Danial, all rights reserved. You can read it and run it unmodified for personal use; anything else needs permission: see [LICENSE](LICENSE). That covers the code only, not F1 data, names or marks: see [NOTICE.md](NOTICE.md).
