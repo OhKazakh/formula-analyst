@@ -26,6 +26,20 @@ def test_bars_are_sized_and_coloured_by_row():
     assert "#222222" in second and "--share:50.0%" in second
 
 
+def test_the_race_name_is_pinned_in_the_heading_and_every_row():
+    markup = tables.markup(pd.DataFrame({"Round": [1, 2], "Grand Prix": ["Miami", "Monaco"]}))
+
+    assert markup.count('<span class="pin">') == 1
+    assert markup.count(" pin") == 2
+
+
+def test_the_year_is_pinned_when_every_row_is_the_same_race():
+    markup = tables.markup(pd.DataFrame({"Year": ["2026"], "Grand Prix": ["Monaco"]}))
+
+    assert '<span class="pin">Year</span>' in markup
+    assert '<span class="pin">Grand Prix</span>' not in markup
+
+
 def test_drivers_link_to_their_page_even_when_marked_as_the_favourite():
     links = driver_links(2025, ["VER", "NOR"], ["Max Verstappen", "Lando Norris"])
     table = pd.DataFrame({"Driver": [f"Max Verstappen{theme.FAVOURITE_MARK}", "Someone Else"]})
