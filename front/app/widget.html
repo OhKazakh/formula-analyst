@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iPhone widget | Formula Analyst</title>
+<meta name="description" content="Put the next Grand Prix and the predicted podium on your iPhone Home Screen with the free Scriptable app.">
+<link rel="canonical" href="https://ohkazakh.github.io/formula-analyst/app/widget.html">
+<meta name="theme-color" content="#15151e">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="name" href="../">Formula Analyst</a>
+<a href="./">Next race</a>
+</header>
+<main id="main">
+<article>
+<h1>iPhone widget</h1>
+<p>It shows the next Grand Prix, a countdown and the predicted podium. It runs in <a href="https://apps.apple.com/app/scriptable/id1405459188">Scriptable</a>, a free app by another developer.</p>
+<ol>
+<li>Install Scriptable from the App Store.</li>
+<li>Copy the widget code with this button.<br><button class="button" id="copy">Copy the code</button> <span id="copied" role="status"></span></li>
+<li>Open Scriptable, tap +, paste the code, and name the script Formula Analyst.</li>
+<li>On your Home Screen, hold an empty spot, tap Edit, then Add Widget, and choose Scriptable in the small size.</li>
+<li>Hold the new widget, tap Edit Widget, and pick Formula Analyst as the script.</li>
+</ol>
+<p>If the button doesn't work, <a href="widget.js">open the code</a> and copy all of it. iOS decides when widgets refresh, so a new prediction can take a while to show.</p>
+</article>
+</main>
+<footer>
+<nav aria-label="Footer"><a href="../privacy.html">Privacy</a><a href="../terms.html">Terms</a><a href="https://github.com/OhKazakh/formula-analyst/issues">Contact</a></nav>
+<p>Unofficial fan project, not affiliated with, endorsed or sponsored by Formula 1, the FIA or any team. F1, FORMULA 1 and related marks belong to Formula One Licensing B.V.; team and driver names belong to their owners.</p>
+</footer>
+<script>
+// Fetched ahead of the tap: Safari only allows a copy straight after it.
+const code = fetch("widget.js").then((response) => {
+  if (!response.ok) throw new Error(response.status);
+  return response.text();
+});
+code.catch(() => {});
+document.getElementById("copy").onclick = async () => {
+  const said = document.getElementById("copied");
+  try {
+    await navigator.clipboard.writeText(await code);
+    said.textContent = "Copied";
+  } catch {
+    said.textContent = "Couldn't copy. Open the code below instead.";
+  }
+};
+</script>
+</body>
+</html>

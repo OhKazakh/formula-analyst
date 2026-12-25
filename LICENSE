@@ -1,16 +1,14 @@
-MIT License
+Copyright (c) 2026 Danial. All rights reserved.
 
-Copyright (c) 2026 Danial
+You may read this code, and you may run unmodified copies of it, including the
+iPhone widget, for your own personal, non-commercial use. Any other use,
+including copying it into another project, publishing changed versions,
+redistributing it or selling it, needs written permission from the copyright
+holder. This does not limit rights you have under GitHub's Terms of Service or
+under the law.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+Versions published before this notice replaced the MIT License remain available
+under the MIT License. Third-party files keep their own licences: see NOTICE.md.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
