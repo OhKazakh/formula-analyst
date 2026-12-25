@@ -589,3 +589,29 @@ def test_a_car_that_stopped_short_gets_no_position_for_its_untimed_last_lap():
 
     assert positions[positions["Position"] == 1]["LapNumber"].tolist() == [2.0, 3.0, 1.0]
     assert len(positions) == 4
+
+
+def test_a_missed_crossing_is_put_back_between_its_two_laps():
+    def laps(driver, *ends):
+        times = pd.to_timedelta([0, *ends], unit="s")
+        return pd.DataFrame(
+            {
+                "Driver": driver,
+                "LapNumber": np.arange(1.0, len(ends) + 1),
+                "LapStartTime": times[:-1],
+                "Time": times[1:],
+                "LapTimeSeconds": np.diff([0.0, *ends]),
+            }
+        )
+
+    missed = laps("CCC", 100, 300, 300, 400)
+    missed.loc[2, "LapTimeSeconds"] = np.nan
+    everyone = pd.concat(
+        [laps("AAA", 100, 200, 300, 400), laps("BBB", 100, 200, 300, 400), missed],
+        ignore_index=True,
+    )
+    replay = analysis.replay_data(
+        everyone, SQUARE, NO_CORNERS, ["AAA", "BBB", "CCC"], {}, total_laps=4
+    )
+    cars = {car["code"]: [lap[1:3] for lap in car["laps"]] for car in replay["cars"]}
+    assert cars["CCC"] == cars["AAA"] == [[0, 100], [100, 200], [200, 300], [300, 400]]

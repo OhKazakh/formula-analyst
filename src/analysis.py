@@ -339,6 +339,28 @@ def neutral_phases(messages: pd.DataFrame) -> list[tuple[str, float, float | Non
     return phases
 
 
+def restore_missed_lines(timed: pd.DataFrame) -> pd.DataFrame:
+    """When the timing misses a car at the line, one lap lasts two and the next lasts no time.
+    The end of the pair is right, so start the second lap a usual lap before it."""
+    if "LapTimeSeconds" not in timed:
+        return timed
+    length = (timed["Time"] - timed["LapStartTime"]).dt.total_seconds()
+    usual = length.groupby(timed["LapNumber"]).transform("median")
+    line = timed["Time"] - pd.to_timedelta(usual, unit="s")
+    drivers = timed.groupby("Driver")
+    missed = (
+        timed["LapTimeSeconds"].isna()
+        & (length < usual / 10)
+        & (drivers["LapNumber"].shift() == timed["LapNumber"] - 1)
+        & (drivers["LapStartTime"].shift() < line)
+    )
+    before = missed.groupby(timed["Driver"]).shift(-1, fill_value=False)
+    return timed.assign(
+        LapStartTime=timed["LapStartTime"].mask(missed, line),
+        Time=timed["Time"].mask(before, line.groupby(timed["Driver"]).shift(-1)),
+    )
+
+
 def end_unfinished_laps(timed: pd.DataFrame, retired: list[str]) -> tuple[pd.DataFrame, pd.Series]:
     """A lap cut short by a crash is timed to when the car was given up on, seconds or many minutes
     later. End it no later than a usual lap would, and say how long that usual lap is."""
@@ -543,7 +565,7 @@ def replay_data(
     # The winner takes the flag first; anyone whose last lap ended before that retired.
     flag = ends[finished].min() if finished.any() else ends.max()
     retired = [driver for driver in drivers if driver in ends and ends[driver] < flag - 1]
-    timed, usual = end_unfinished_laps(timed, retired)
+    timed, usual = end_unfinished_laps(restore_missed_lines(timed), retired)
     compounds = timed["Compound"] if "Compound" in timed else pd.Series(None, index=timed.index)
     # Some laps miss their compound, but every lap of a stint is on the same set.
     if "Stint" in timed:

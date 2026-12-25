@@ -65,6 +65,7 @@ GLOBAL_STYLE = """<style>
 @media (max-width: 640px) {
   [class*="st-key-heatmap-"] { overflow-x: auto; }
   [class*="st-key-heatmap-"] > * { min-width: 800px; }
+  .st-key-replay-ghost > *, .st-key-replay-ghost iframe { flex-basis: 848px; height: 848px; }
 }
 /* The cross on a chosen driver is only 15 by 7 px, so its tap area is made bigger. */
 [data-tag] button { position: relative; }
