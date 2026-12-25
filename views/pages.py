@@ -10,6 +10,7 @@ from views import (
     predictions_page,
     race,
     testing_page,
+    watch_page,
 )
 
 RACE = st.Page(race.render, title="Race", icon=":material/flag:", url_path="race", default=True)
@@ -38,10 +39,16 @@ PREDICTIONS = st.Page(
     icon=":material/insights:",
     url_path="predictions",
 )
+WATCH = st.Page(
+    watch_page.render,
+    title="Watch",
+    icon=":material/visibility:",
+    url_path="watch",
+)
 TESTING = st.Page(
     testing_page.render,
     title="Testing",
     icon=":material/speed:",
     url_path="testing",
 )
-ALL = [RACE, CHAMPIONSHIP, HEAD_TO_HEAD, DRIVER, CIRCUITS, PREDICTIONS, TESTING]
+ALL = [RACE, WATCH, CHAMPIONSHIP, HEAD_TO_HEAD, DRIVER, CIRCUITS, PREDICTIONS, TESTING]

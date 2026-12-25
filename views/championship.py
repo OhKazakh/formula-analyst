@@ -7,8 +7,10 @@ import streamlit as st
 from src import championship, countdown, races, seasons
 from src.charts import FALLBACK_COLOR
 from views import data, hero, logos, recap, theme
+from views.calendar_download import calendar_download
 from views.compare import compare_view
 from views.links import driver_href, requested, requested_int
+from views.rewrite_tab import rewrite_view
 from views.ruler import pick_round, pick_season, round_stops
 from views.state import (
     favourite,
@@ -26,7 +28,7 @@ from views.text import listing, surname
 from views.title_replay import season_replay
 
 PROGRESSION_DRIVERS = 6
-VIEWS = ["Drivers", "Teams", "Teammates", "Compare"]
+VIEWS = ["Drivers", "Teams", "Teammates", "Compare", "Rewrite"]
 # The timing screen's colours: purple for the best, green for still in it.
 PILLS = {
     "Champion": ("#5300A6", "#FFFFFF"),
@@ -636,6 +638,7 @@ def render() -> None:
     season: seasons.Season = data.season(year, bundle_version)
     rounds = season.completed_rounds
     show_countdown(years[0], years, bundle_version)
+    calendar_download()
     if not rounds:
         st.title(f"{year} Championship")
         st.info("No races have been run this season yet.")
@@ -661,7 +664,7 @@ def render() -> None:
     view = initial(
         "championship_view", lambda: remembered_tab("championship_view", VIEWS) or requested_view()
     )
-    drivers_tab, teams_tab, teammates_tab, compare_tab = st.tabs(
+    drivers_tab, teams_tab, teammates_tab, compare_tab, rewrite_tab = st.tabs(
         VIEWS, default=view, key="championship_view", on_change="rerun"
     )
     remember_tab("championship_view", st.session_state.get("championship_view", view or VIEWS[0]))
@@ -683,3 +686,6 @@ def render() -> None:
     if compare_tab.open:
         with compare_tab:
             compare_view(season, after, bundle_version)
+    if rewrite_tab.open:
+        with rewrite_tab:
+            rewrite_view(season, after)
