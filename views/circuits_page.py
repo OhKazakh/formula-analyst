@@ -4,10 +4,10 @@ import streamlit as st
 
 from src import analysis, championship, circuits, races
 from src.charts import ACCENT, FALLBACK_COLOR, NEUTRAL, finish
-from views import data, hero
-from views.links import requested
+from views import data, hero, logos, tables, theme
+from views.links import race_href, requested
 from views.state import initial, remembered_season
-from views.text import listing, plural
+from views.text import listing, plural, surname
 
 
 @st.cache_data(show_spinner=False)
@@ -110,6 +110,22 @@ def notes(row) -> str:
     return " · ".join(parts)
 
 
+def started(grid: int) -> str:
+    return "Pit lane" if grid == 0 else "Pole" if grid == 1 else f"P{grid}"
+
+
+def winner_tiles(table: pd.DataFrame, bundle_version: str) -> str:
+    items = []
+    for row in table.iloc[::-1].itertuples():
+        color = team_colors(int(row.Year), bundle_version).get(row.Team, FALLBACK_COLOR)
+        start = started(row.Grid)
+        under = f"from {start if start.startswith('P') and start[1:].isdigit() else start.lower()}"
+        # Without lap timing there is no race page to open.
+        href = "" if pd.isna(row.Stops) else race_href(int(row.Year), row.EventName)
+        items.append((*logos.tile(color), str(row.Year), surname(row.Name), under, href))
+    return theme.tiles(items)
+
+
 def winners_table(table: pd.DataFrame) -> None:
     newest = table.iloc[::-1]
     shown = pd.DataFrame(
@@ -118,10 +134,7 @@ def winners_table(table: pd.DataFrame) -> None:
             "Grand Prix": newest["EventName"].str.removesuffix(" Grand Prix"),
             "Winner": newest["Name"],
             "Team": newest["Team"],
-            "Started": [
-                "Pit lane" if grid == 0 else "Pole" if grid == 1 else f"P{grid}"
-                for grid in newest["Grid"]
-            ],
+            "Started": [started(grid) for grid in newest["Grid"]],
             "Safety car laps": newest["SafetyCarLaps"].astype("Int64"),
             "Stops": newest["Stops"].map(lambda s: None if pd.isna(s) else f"{s:g}"),
             "Fastest lap": newest["FastestLap"].map(
@@ -131,12 +144,8 @@ def winners_table(table: pd.DataFrame) -> None:
             "Note": [notes(row) for row in newest.itertuples()],
         }
     )
-    st.dataframe(
+    tables.show(
         shown,
-        placeholder="–",
-        hide_index=True,
-        width="stretch",
-        height=35 * (len(shown) + 1) + 3,
         column_config={
             "Stops": st.column_config.TextColumn(help="Median tyre stops per finishing car"),
         },
@@ -217,7 +226,9 @@ def render() -> None:
     )
 
     st.header("Who won here")
-    winners_table(table)
+    st.html(winner_tiles(table, bundle_version))
+    with st.expander("Every race in detail"):
+        winners_table(table)
     st.caption(
         f"Grands Prix from {int(everything['Year'].min())} to {int(everything['Year'].max())}, "
         "sprints not included. Races are matched by where they were run, so a circuit keeps its "

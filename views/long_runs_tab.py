@@ -2,7 +2,7 @@ import pandas as pd
 import streamlit as st
 
 from src import analysis, races, sessions
-from views import logos, theme, tyres
+from views import logos, tables, theme, tyres
 from views.data import show
 from views.state import favourite
 
@@ -50,14 +50,11 @@ def long_runs_tab(race: races.Race) -> None:
             "Degradation": runs["Degradation"],
         }
     )
-    st.dataframe(
+    tables.show(
         theme.favourite_rows(table, table["Driver"].eq(favourite())),
-        placeholder="–",
-        hide_index=True,
-        width="stretch",
         column_config={
-            "Badge": st.column_config.ImageColumn("Team", width=44),
-            "Tyre": st.column_config.ImageColumn("Tyre", width=60),
+            "Badge": st.column_config.ImageColumn("Team"),
+            "Tyre": st.column_config.ImageColumn("Tyre"),
             "Degradation": PER_LAP,
         },
     )

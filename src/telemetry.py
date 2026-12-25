@@ -14,6 +14,7 @@ from src.charts import (
     corner_labels,
     finish,
     line_style,
+    rgba,
     track_figure,
     track_points,
 )
@@ -34,13 +35,15 @@ MAP_POINTS = 1200
 
 
 def elapsed(trace: pd.DataFrame, lap_time: float | None = None) -> np.ndarray:
+    distance = trace["Distance"].to_numpy(dtype=float)
+    speed = np.maximum(trace["Speed"].to_numpy(dtype=float) / 3.6, 1.0)
     if "Time" in trace and trace["Time"].notna().all():
         time = trace["Time"].to_numpy(dtype=float)
         time = time - time[0]
     else:
-        distance = trace["Distance"].to_numpy(dtype=float)
-        speed = np.maximum(trace["Speed"].to_numpy(dtype=float) / 3.6, 1.0)
         time = np.cumsum(np.diff(distance, prepend=distance[0]) / speed)
+    # The first sample comes a little after the line, at a different point for each car.
+    time = time + distance[0] / speed[0]
     # Car data drifts a little over a lap, so stretch it to end on the official lap time.
     if lap_time and time[-1] > 0:
         time = time * lap_time / time[-1]
@@ -53,8 +56,9 @@ def lap_delta(
     lap_times: tuple[float | None, float | None] = (None, None),
     points: int = DELTA_POINTS,
 ) -> pd.DataFrame:
+    start = max(reference["Distance"].min(), other["Distance"].min())
     end = min(reference["Distance"].max(), other["Distance"].max())
-    distance = np.linspace(0.0, end, points)
+    distance = np.linspace(start, end, points)
     reference_time, other_time = lap_times
     gap = np.interp(distance, other["Distance"], elapsed(other, other_time)) - np.interp(
         distance, reference["Distance"], elapsed(reference, reference_time)
@@ -102,6 +106,24 @@ def telemetry_figure(
             delta = lap_delta(
                 traces[reference], traces[other], (times.get(reference), times.get(other))
             )
+            # Shaded in the colour of whoever is in front.
+            for driver, ahead in (
+                (reference, delta["Delta"].clip(lower=0)),
+                (other, delta["Delta"].clip(upper=0)),
+            ):
+                figure.add_trace(
+                    go.Scatter(
+                        x=delta["Distance"],
+                        y=ahead,
+                        mode="lines",
+                        line={"width": 0},
+                        fill="tozeroy",
+                        fillcolor=rgba(line_style(styles, driver)["color"], 0.35),
+                        hoverinfo="skip",
+                        showlegend=False,
+                        **axes,
+                    )
+                )
             add_line(
                 figure,
                 {**line_style(styles, other), "dash": "solid"},
@@ -121,7 +143,7 @@ def telemetry_figure(
             add_line(
                 figure,
                 {
-                    **line_style(styles, driver, width=1.6),
+                    **line_style(styles, driver),
                     "shape": "hv" if row in STEPPED else "linear",
                 },
                 x=trace["Distance"],
@@ -131,6 +153,8 @@ def telemetry_figure(
                 showlegend=index == 1,
                 mode="lines",
                 hovertemplate=f"{driver} %{{y:.0f}}<extra></extra>",
+                fill="tozeroy" if row == "Brake" else None,
+                fillcolor=rgba(line_style(styles, driver)["color"], 0.3),
                 **axes,
             )
         title = "Speed (km/h)" if row == "Speed" else CHANNELS[row]
@@ -161,7 +185,8 @@ def telemetry_figure(
             font={"size": 10},
             opacity=LABEL_OPACITY,
         )
-    figure.update_xaxes(title="Distance (m)", hoverformat=",.0f", row=len(rows), col=1)
+    figure.update_xaxes(hoverformat=",.0f")
+    figure.update_xaxes(title="Distance (m)", row=len(rows), col=1)
     height = int(sum(ROW_HEIGHTS.get(row, 0.7) for row in rows) * 110 + 120)
     return finish(figure, height, hovermode="x unified")
 

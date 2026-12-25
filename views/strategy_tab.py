@@ -3,13 +3,13 @@ import streamlit as st
 
 from src import analysis, degradation, ideal_lap, races, strategy
 from src.charts import FALLBACK_COLOR
-from views import data, tyres
+from views import data, tables, tyres
 from views.data import show
 from views.state import race_key
 from views.text import listing, plural
 from views.what_if import what_if_section
 
-TYRE = st.column_config.ImageColumn("Tyre", width="small")
+TYRE = st.column_config.ImageColumn("Tyre")
 PER_LAP = st.column_config.NumberColumn(format="%.3f s/lap")
 SHOWN_PLANS = 6
 
@@ -25,12 +25,10 @@ def tyre_strategy(race: races.Race) -> None:
     stints = analysis.stint_summary(race.laps)
     show(analysis.strategy_figure(stints, race.drivers, race.compound_colors))
     with st.expander("Stint table"):
-        st.dataframe(
+        tables.show(
             with_badges(stints, race.compound_colors).rename(
                 columns={"StartLap": "Start lap", "EndLap": "End lap"}
             ),
-            hide_index=True,
-            width="stretch",
             column_config={"Tyre": TYRE},
         )
 
@@ -60,12 +58,10 @@ def pit_stops_section(race: races.Race) -> None:
         return
     worked = int(attempts["Worked"].sum())
     st.markdown(f"**Undercuts.** {worked} of {plural(len(attempts), 'attempt')} worked.")
-    st.dataframe(
+    tables.show(
         attempts.assign(Result=attempts["Worked"].map({True: "Worked", False: "Failed"})).drop(
             columns="Worked"
         ),
-        hide_index=True,
-        width="stretch",
         column_config={"Gap": st.column_config.NumberColumn("Gap before", format="%.1f s")},
     )
     st.caption(
@@ -141,23 +137,23 @@ def wear_rates(race: races.Race, clean: pd.DataFrame) -> None:
 
     summary, table = st.columns([2, 3])
     summary.markdown("**By compound**")
-    summary.dataframe(
-        with_badges(
-            analysis.degradation_by_compound(deg)
-            .reset_index()
-            .rename(columns={"count": "Stints", "mean": "Mean", "median": "Median"}),
-            race.compound_colors,
-        ),
-        hide_index=True,
-        width="stretch",
-        column_config={"Tyre": TYRE, "Mean": PER_LAP, "Median": PER_LAP},
+    summary.html(
+        tables.markup(
+            with_badges(
+                analysis.degradation_by_compound(deg)
+                .reset_index()
+                .rename(columns={"count": "Stints", "mean": "Mean", "median": "Median"}),
+                race.compound_colors,
+            ),
+            column_config={"Tyre": TYRE, "Mean": PER_LAP, "Median": PER_LAP},
+        )
     )
     table.markdown("**By stint**")
-    table.dataframe(
-        with_badges(deg.rename(columns={"DegPerLap": "Degradation"}), race.compound_colors),
-        hide_index=True,
-        width="stretch",
-        column_config={"Tyre": TYRE, "Degradation": PER_LAP},
+    table.html(
+        tables.markup(
+            with_badges(deg.rename(columns={"DegPerLap": "Degradation"}), race.compound_colors),
+            column_config={"Tyre": TYRE, "Degradation": PER_LAP},
+        )
     )
     st.caption(
         "Seconds lost per lap of tyre age, after fuel correction. A negative rate means the "
@@ -292,7 +288,7 @@ def simulator_section(race: races.Race, bundle_version: str) -> None:
                 )
     st.markdown(text)
     shown = plans[:SHOWN_PLANS]
-    st.dataframe(
+    tables.show(
         pd.DataFrame(
             {
                 "Tyres": [tyres.badges(plan.compounds, race.compound_colors) for plan in shown],
@@ -304,9 +300,7 @@ def simulator_section(race: races.Race, bundle_version: str) -> None:
                 ],
             }
         ),
-        hide_index=True,
-        width="stretch",
-        column_config={"Tyres": st.column_config.ImageColumn(width="medium")},
+        column_config={"Tyres": st.column_config.ImageColumn()},
     )
     pace = listing(
         [f"{compound.title()} +{offset:.2f} s" for compound, offset in offsets.items() if offset]

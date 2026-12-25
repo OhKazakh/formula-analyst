@@ -2,7 +2,7 @@ import pandas as pd
 import streamlit as st
 
 from src import analysis, sessions, testing
-from views import data, logos
+from views import data, logos, tables
 from views.state import keep_widget_state
 
 
@@ -28,12 +28,9 @@ def show(table: pd.DataFrame, test: pd.DataFrame) -> None:
     colors = test.drop_duplicates("Team").set_index("Team")["Color"]
     table = table.reset_index()
     table.insert(0, "Badge", [logos.badge(team, colors[team]) for team in table["Team"]])
-    st.dataframe(
+    tables.show(
         table,
-        hide_index=True,
-        width="stretch",
-        height="content",
-        column_config={"Badge": st.column_config.ImageColumn("Badge", width=52)},
+        column_config={"Badge": st.column_config.ImageColumn("Badge")},
     )
 
 

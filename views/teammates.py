@@ -2,7 +2,9 @@ import pandas as pd
 import streamlit as st
 
 from src import championship, seasons, teammates
-from views import data, logos, theme
+from src.charts import FALLBACK_COLOR
+from views import data, logos, tables, theme
+from views.links import driver_links
 from views.state import favourite
 from views.text import surname
 
@@ -93,7 +95,7 @@ def teammates_view(
         }
     )
     marked = table["Driver"].eq(favourite()) | table["Teammate"].eq(favourite())
-    st.dataframe(
+    tables.show(
         theme.favourite_rows(
             theme.mark(
                 theme.mark(shown, table["Driver"].eq(favourite()), "Driver", theme.FAVOURITE_MARK),
@@ -104,29 +106,28 @@ def teammates_view(
             marked,
             column=None,
         ),
-        placeholder="–",
-        hide_index=True,
-        width="stretch",
-        height=35 * (len(shown) + 1) + 3,
+        colors=[colors.get(team) or FALLBACK_COLOR for team in table["Team"]],
+        links=driver_links(
+            season.year,
+            [*table["Driver"], *table["Teammate"]],
+            [*shown["Driver"], *shown["Teammate"]],
+        ),
         column_config={
-            "Badge": st.column_config.ImageColumn("Badge", width=52),
-            "Team": st.column_config.TextColumn(width=116),
-            "Driver": st.column_config.TextColumn(width=144),
+            "Badge": st.column_config.ImageColumn("Badge"),
             "Qualifying": st.column_config.TextColumn(
-                width=84, help="Who qualified ahead, when both set a time"
+                help="Who qualified ahead, when both set a time"
             ),
             "Race": st.column_config.TextColumn(
-                width=64, help="Who finished ahead, when both were classified"
+                help="Who finished ahead, when both were classified"
             ),
-            "Points": st.column_config.TextColumn(width=92, help="Race and sprint points"),
+            "Points": st.column_config.TextColumn(help="Race and sprint points"),
             "Share": st.column_config.ProgressColumn(
-                width=100, min_value=0, max_value=100, format="%.0f%%", help="Share of the points"
+                min_value=0, max_value=100, format="%.0f%%", help="Share of the points"
             ),
-            "Teammate": st.column_config.TextColumn(width=144),
             "Quali gap": st.column_config.TextColumn(
-                width=128, help="Median gap in the last part of qualifying both reached"
+                help="Median gap in the last part of qualifying both reached"
             ),
-            "Rounds": st.column_config.NumberColumn(width=64, help="Races as teammates"),
+            "Rounds": st.column_config.NumberColumn(help="Races as teammates"),
         },
     )
     st.caption(

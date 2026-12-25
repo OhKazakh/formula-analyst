@@ -2,28 +2,11 @@ import pandas as pd
 import streamlit as st
 
 from src import analysis, races, telemetry
-from views import tyres
+from views import lap_ride, tables
 from views.data import show
 from views.state import favourite, race_key
 
 FASTER_WHERE = "Who's faster where"
-
-
-def lap_summary(race: races.Race, timed: dict[str, pd.Series]) -> pd.DataFrame:
-    rows = []
-    for driver, lap in timed.items():
-        compound = lap["Compound"] if pd.notna(lap["Compound"]) else analysis.UNKNOWN_COMPOUND
-        rows.append(
-            {
-                "Driver": driver,
-                "Lap": int(lap["LapNumber"]),
-                "Time": analysis.format_lap_time(lap["LapTime"]),
-                "Tyre": tyres.badge(compound, race.compound_colors),
-                "Compound": compound,
-                "Tyre age": int(lap["TyreLife"]) if pd.notna(lap["TyreLife"]) else None,
-            }
-        )
-    return pd.DataFrame(rows)
 
 
 def corners_section(race: races.Race, traces: dict[str, pd.DataFrame]) -> None:
@@ -35,7 +18,7 @@ def corners_section(race: races.Race, traces: dict[str, pd.DataFrame]) -> None:
         table[f"{driver} brakes"] = braking.map(
             lambda metres: "–" if pd.isna(metres) else f"{metres:.0f} m"
         )
-    st.dataframe(table, placeholder="–", hide_index=True, width="stretch", column_config=config)
+    tables.show(table, column_config=config)
     st.caption(
         "Minimum speed through each corner, and where braking started in metres before the "
         "corner marker. A dash means the driver didn't brake for it."
@@ -102,36 +85,32 @@ def telemetry_tab(race: races.Race) -> None:
     if not timed:
         return
 
-    summary = lap_summary(race, timed)
-    st.dataframe(
-        summary,
-        placeholder="–",
-        hide_index=True,
-        width="stretch",
-        column_config={"Tyre": st.column_config.ImageColumn("Tyre", width="small")},
-    )
-    if summary["Lap"].nunique() > 1:
+    traces = {driver: race.trace(driver).reset_index(drop=True) for driver in timed}
+    traces = {driver: trace for driver, trace in traces.items() if not trace.empty}
+    colors = analysis.distinct_colors(list(timed), race.driver_styles)
+    st.html(lap_ride.lap_cards(race, timed, traces, colors))
+    if len({int(lap["LapNumber"]) for lap in timed.values()}) > 1:
         st.caption(
             "These laps were set at different points in the session, so fuel load and tyre age "
             "differ."
         )
-
-    traces = {driver: race.trace(driver).reset_index(drop=True) for driver in timed}
-    traces = {driver: trace for driver, trace in traces.items() if not trace.empty}
     if not traces:
         st.warning("Telemetry isn't available for these laps.")
         return
-    lap_times = {driver: lap["LapTime"].total_seconds() for driver, lap in timed.items()}
-    if len(traces) == 2:
-        reference, other = traces
-        difference = lap_times[other] - lap_times[reference]
-        quicker = other if difference < 0 else reference
-        st.markdown(f"**{quicker}**'s lap was {abs(difference):.3f} s quicker.")
+    lap_times = {driver: timed[driver]["LapTime"].total_seconds() for driver in traces}
+    if not race.track.empty:
+        st.header("Ride the lap")
+        lap_ride.ride(
+            race_key(race, f"lap_ride-{first}-{second}"),
+            lap_ride.ride_data(race.track, traces, lap_times, colors),
+        )
+    st.header("Speed and pedals")
     show(telemetry.telemetry_figure(traces, race.driver_styles, race.corners, lap_times))
     if len(traces) == 2:
         st.caption(
             f"The gap line shows how far {drivers[1]} was behind {drivers[0]} (above zero) or "
-            "ahead (below zero) at each point of the lap. Car data is sampled about four times "
+            "ahead (below zero) at each point of the lap, shaded in the colour of whoever was in "
+            "front. Car data is sampled about four times "
             "a second, so short brake taps can be missed."
         )
 

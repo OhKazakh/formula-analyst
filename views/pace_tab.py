@@ -2,7 +2,9 @@ import pandas as pd
 import streamlit as st
 
 from src import analysis, races, sectors
+from views import tables
 from views.data import show
+from views.links import driver_links
 from views.state import favourite, race_key, with_favourite
 
 MIN_QUICK_SHARE = 0.5  # with fewer of its laps near the pace, a team is judged on its best ones
@@ -73,16 +75,16 @@ def team_pace(race: races.Race, clean: pd.DataFrame) -> None:
     chart, table = st.columns([2, 1])
     with chart:
         show(analysis.team_pace_figure(quick, race.driver_styles))
-    table.dataframe(
-        pd.DataFrame(
-            {
-                "Team": pace["Team"],
-                "Median lap": pace["Median"].map(analysis.format_seconds),
-                "Gap": pace["Gap"].map(lambda gap: f"+{gap:.3f} s" if gap else "–"),
-            }
-        ),
-        hide_index=True,
-        width="stretch",
+    table.html(
+        tables.markup(
+            pd.DataFrame(
+                {
+                    "Team": pace["Team"],
+                    "Median lap": pace["Median"].map(analysis.format_seconds),
+                    "Gap": pace["Gap"].map(lambda gap: f"+{gap:.3f} s" if gap else "–"),
+                }
+            ),
+        )
     )
     st.caption(
         "Racing laps within 107% of the fastest, without pit laps, safety car periods or "
@@ -130,28 +132,29 @@ def sectors_section(race: races.Race) -> None:
         )
     left, right = st.columns([2, 3])
     left.markdown("**Fastest sectors**")
-    left.dataframe(
-        leaders,
-        hide_index=True,
-        width="stretch",
-        column_config={"Time": SECONDS, "Sector": st.column_config.NumberColumn(width="small")},
+    left.html(
+        tables.markup(
+            leaders,
+            column_config={"Time": SECONDS},
+        )
     )
     right.markdown("**Theoretical best laps**")
-    right.dataframe(
-        pd.DataFrame(
-            {
-                "Driver": best["Driver"],
-                "Theoretical": best["Theoretical"].map(analysis.format_seconds),
-                "Fastest lap": best["Fastest"].map(analysis.format_seconds),
-                "Gain": best["Gain"],
-                "S1": best["Sector1"],
-                "S2": best["Sector2"],
-                "S3": best["Sector3"],
-            }
-        ),
-        hide_index=True,
-        width="stretch",
-        column_config={"Gain": SECONDS, "S1": SECONDS, "S2": SECONDS, "S3": SECONDS},
+    right.html(
+        tables.markup(
+            pd.DataFrame(
+                {
+                    "Driver": best["Driver"],
+                    "Theoretical": best["Theoretical"].map(analysis.format_seconds),
+                    "Fastest lap": best["Fastest"].map(analysis.format_seconds),
+                    "Gain": best["Gain"],
+                    "S1": best["Sector1"],
+                    "S2": best["Sector2"],
+                    "S3": best["Sector3"],
+                }
+            ),
+            links=driver_links(race.year, best["Driver"]),
+            column_config={"Gain": SECONDS, "S1": SECONDS, "S2": SECONDS, "S3": SECONDS},
+        )
     )
     st.caption(
         "A theoretical best adds up a driver's best first, second and third sectors from "

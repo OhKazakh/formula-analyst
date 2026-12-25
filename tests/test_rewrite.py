@@ -3,6 +3,7 @@ import pytest
 
 from src import championship, rewrite, seasons
 from src.rewrite import Change
+from views import rewrite_tab
 
 SYSTEM_1991 = "1991 to 2002: 10, 6, 4 down to sixth"
 
@@ -70,3 +71,15 @@ def test_rescoring_every_real_session_gives_the_real_points(year):
         championship.standings(rewrite.rewrite(results, year), 99),
         championship.standings(results, 99),
     )
+
+
+def test_the_rewritten_table_says_who_moved_from_where():
+    results = session(1, "ABC", [25, 18, 15])
+    real = championship.standings(results, 1)
+    changed = rewrite.rewrite(results, 2023, [Change(1, "Race", "A", "C")])
+    rows = rewrite_tab.standings_rows(real, championship.standings(changed, 1), {})
+    assert [(row["code"], row["moved"]) for row in rows] == [
+        ("C", "▲ was P3"),
+        ("B", "="),
+        ("A", "▼ was P1"),
+    ]

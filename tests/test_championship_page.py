@@ -1,4 +1,5 @@
 import pandas as pd
+from page_tables import page_tables
 from streamlit.testing.v1 import AppTest
 
 from src import seasons
@@ -53,7 +54,7 @@ def test_compares_a_driver_across_two_seasons():
     driver = app.selectbox(key="compare-driver-2025-")
     other = app.selectbox(key=f"compare-season-2025-{driver.value}")
     assert other.value == 2024
-    columns = list(app.dataframe[0].value.columns)
+    columns = list(page_tables(app)[0].columns)
     assert columns[:4] == ["Round", "2025 race", "2025 points", "2025 total"]
     assert columns[4:] == ["2024 race", "2024 points", "2024 total"]
 
@@ -65,7 +66,7 @@ def test_teams_view_renders():
     app.run()
 
     assert not app.exception
-    assert "Team" in app.dataframe[0].value.columns
+    assert "Team" in page_tables(app)[0].columns
 
 
 def test_a_season_with_only_a_sprint_so_far_is_not_offered_for_comparison(monkeypatch):
@@ -95,7 +96,7 @@ def rendered(year: int, after: int, view: str = "Drivers") -> tuple[str, str, li
     assert not app.exception
     hero = next(b.proto.body for b in app.get("html") if f"{year} Championship" in b.proto.body)
     text = "\n".join(block.value for block in app.markdown)
-    return hero, text, app.dataframe[0].value["What it takes"].tolist()
+    return hero, text, page_tables(app)[0]["What it takes"].tolist()
 
 
 def test_the_header_names_the_champion_once_nobody_can_catch_them():

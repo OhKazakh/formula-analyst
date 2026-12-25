@@ -5,7 +5,7 @@ import requests
 import streamlit as st
 
 from src import data_store
-from views import pages, theme
+from views import pages, tables, theme
 
 FRONT_PAGE = "https://ohkazakh.github.io/formula-analyst/"
 CONTACT = "https://github.com/OhKazakh/formula-analyst/issues"
@@ -32,6 +32,8 @@ if token := os.environ.get("DATA_REPO_TOKEN"):
         refresh_data.clear()  # a redeploy that deletes data/ keeps this cache
     refresh_data(token)
 st.html(theme.GLOBAL_STYLE)
+st.html(tables.STYLE)
+st.html(tables.SORT_SCRIPT, unsafe_allow_javascript=True)
 
 page.run()
 st.caption(

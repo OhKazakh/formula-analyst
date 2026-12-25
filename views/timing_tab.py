@@ -2,11 +2,12 @@ import pandas as pd
 import streamlit as st
 
 from src import analysis, races, seasons, timing
-from views import logos, theme, tyres
+from views import logos, tables, theme, tyres
 from views.data import show
+from views.links import driver_links
 from views.state import favourite, race_key, with_favourite
 
-BADGE = st.column_config.ImageColumn("Team", width="small")
+BADGE = st.column_config.ImageColumn("Team")
 UNCLASSIFIED = {"Disqualified": "DSQ", "Did not start": "DNS", "Withdrew": "WD"}
 LAP_TABLE_DRIVERS = 4
 HISTORY_WIDTH = 220
@@ -153,25 +154,14 @@ def tower_section(race: races.Race, season: seasons.Season | None) -> None:
     show(timing.spread_figure(standing, race.driver_styles, chosen))
     results = race_results(race, season) if lap == total else None
     table = tower_table(race, standing, results)
-    st.dataframe(
+    tables.show(
         tower_style(table, standing, chosen),
-        placeholder="–",
-        hide_index=True,
-        width="stretch",
-        height=35 * (len(table) + 1) + 3,
+        links=driver_links(race.year, standing["Driver"]),
         column_config={
-            "Pos": st.column_config.NumberColumn(width=44),
-            "Team": st.column_config.ImageColumn("Team", width=44),
-            "Driver": st.column_config.TextColumn(width=56),
-            "Interval": st.column_config.TextColumn(width=70),
-            "Gap": st.column_config.TextColumn(width=82),
-            "Last lap": st.column_config.TextColumn(width=78),
-            "Best lap": st.column_config.TextColumn(width=78),
-            "Tyre": st.column_config.ImageColumn("Tyre", width=64),
-            "Tyre history": st.column_config.ImageColumn("Tyre history", width=HISTORY_WIDTH + 12),
-            "Grid": st.column_config.TextColumn(width=48),
-            "Result": st.column_config.TextColumn(width=52),
-            "Points": st.column_config.NumberColumn(format="%g", width=52),
+            "Team": st.column_config.ImageColumn("Team"),
+            "Tyre": st.column_config.ImageColumn("Tyre"),
+            "Tyre history": st.column_config.ImageColumn("Tyre history"),
+            "Points": st.column_config.NumberColumn(format="%g"),
         },
     )
     caption = (
@@ -236,17 +226,14 @@ def lap_by_lap(race: races.Race) -> None:
         st.info("Pick at least one driver.")
         return
     table, styles = lap_table(race, drivers)
-    st.dataframe(
+    tables.show(
         table.style.apply(lambda _: styles, axis=None),
         placeholder="",
-        hide_index=True,
-        width="content",
+        wide=False,
         height=560,
         column_config={
-            "Lap": st.column_config.NumberColumn(width=50),
-            **{driver: st.column_config.TextColumn(width=120) for driver in drivers},
             **{
-                f"{driver} tyre": st.column_config.ImageColumn(f"{driver} tyre", width=70)
+                f"{driver} tyre": st.column_config.ImageColumn(f"{driver} tyre")
                 for driver in drivers
             },
         },
