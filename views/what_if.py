@@ -100,7 +100,11 @@ def assumptions(model: what_if.Model, stop: what_if.Stop) -> str:
 
 
 def choose_stop(
-    race: races.Race, movable: dict[str, list[what_if.Stop]], name: str, moved_by: int = 5
+    race: races.Race,
+    movable: dict[str, list[what_if.Stop]],
+    name: str,
+    moved_by: int = 5,
+    linked: tuple[str, what_if.Stop, int] | None = None,
 ) -> tuple[str, what_if.Stop, int] | None:
     """The driver, the stop and the lap to move it to, or None once it has said why not."""
     drivers = [driver for driver, stops in movable.items() if stops]
@@ -108,16 +112,18 @@ def choose_stop(
         st.info("No tyre stops in this race can be moved.")
         return None
 
+    first, first_stop, first_to = linked or (favourite(), None, None)
     left, right = st.columns(2)
     driver = left.selectbox(
         "Driver",
         drivers,
-        index=drivers.index(favourite()) if favourite() in drivers else 0,
+        index=drivers.index(first) if first in drivers else 0,
         key=race_key(race, f"{name}_driver"),
     )
     stop = right.selectbox(
         "Stop to move",
         movable[driver],
+        index=movable[driver].index(first_stop) if driver == first and first_stop else 0,
         format_func=stop_label,
         key=race_key(race, f"{name}_stop_{driver}"),
     )
@@ -125,11 +131,14 @@ def choose_stop(
         st.info("This stop has no room to move between the laps around it.")
         return None
     earlier = max(stop.earliest, stop.lap - moved_by)
+    start = min(earlier if earlier != stop.lap else stop.lap + moved_by, stop.latest)
+    if (driver, stop) == (first, first_stop):
+        start = first_to
     to = st.slider(
         "Pits at the end of lap",
         stop.earliest,
         max(stop.latest, stop.earliest),
-        min(earlier if earlier != stop.lap else stop.lap + moved_by, stop.latest),
+        start,
         key=race_key(race, f"{name}_lap_{driver}_{stop.lap}"),
     )
     return driver, stop, to
