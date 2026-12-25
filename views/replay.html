@@ -83,6 +83,9 @@ button:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .marks .phase.RED { background: repeating-linear-gradient(45deg, var(--stopped) 0 4px, var(--text) 4px 6px); }
 .marks .moment { top: 3px; height: 6px; width: 2px; margin-left: -1px; background: var(--muted); }
 .marks .moment.pit { top: 19px; background: var(--text); }
+.hint { bottom: 100%; width: max-content; max-width: 260px; padding: 6px 10px; }
+.hint span { color: var(--muted); }
+.card.hint div { color: var(--text); margin: 0; }
 input[type=range] {
   position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer;
   appearance: none; -webkit-appearance: none; background: none;
@@ -178,6 +181,7 @@ input[type=range]:focus-visible { outline: 2px solid var(--red); outline-offset:
     <div class="timeline">
       <div class="marks" id="marks" aria-hidden="true"></div>
       <input type="range" id="scrub" min="0" step="1" value="0" aria-label="Race time">
+      <div class="card hint" id="hint" hidden></div>
     </div>
     <div class="key" id="key"></div>
     <div class="controls">
@@ -634,13 +638,31 @@ function listMoments() {
     + DATA.phases.map(([kind, start, end]) => `<i class="phase ${kind}" style="left:${share(start)};width:${share(end - start)}"></i>`).join("")
     + moments.filter(({kind}) => !STATUS[kind]).map(({t, kind}) => `<i class="moment ${kind}" style="left:${share(t)}"></i>`).join("");
   const kinds = new Set(DATA.phases.map(([kind]) => kind)), caution = kinds.has("SC") || kinds.has("VSC");
-  document.getElementById("key").innerHTML = '<span><i class="tick"></i>Key moment</span>'
+  document.getElementById("key").innerHTML = '<span><i class="tick"></i>Key moment (point at one to see it)</span>'
     + (stops.length ? `<span><i class="tick pit"></i>${safe(car.code)} pit stop</span>` : "")
     + (caution ? "<span><i></i>Safety car</span>" : "") + (kinds.has("RED") ? '<span><i class="RED"></i>Red flag</span>' : "");
   list.innerHTML = moments.map(({lap, text}) => `<button><span>Lap ${lap}</span>${safe(text)}</button>`).join("")
     || "Nothing changed at the front, and there were no stoppages.";
   [...list.querySelectorAll("button")].forEach((button, i) => button.addEventListener("click", () => jump(moments[i])));
 }
+// Pointing at the timeline names the marks there. A safety car or red flag counts along its whole bar.
+const hint = document.getElementById("hint");
+function nameMarks(event) {
+  const bar = marks.getBoundingClientRect(), x = event.clientX - bar.left;
+  const near = event.target !== scrub ? [] : moments.filter(({t, kind}) => {
+    const phase = STATUS[kind] && DATA.phases.find(([other, start]) => other === kind && Math.abs(start - t) < 0.2);
+    const from = bar.width * t / DATA.end, to = phase ? bar.width * phase[2] / DATA.end : from;
+    return x > from - 7 && x < to + 7;
+  });
+  hint.hidden = !near.length;
+  if (!near.length) return;
+  hint.innerHTML = near.map(({lap, text}) => `<div><span>Lap ${lap}</span> ${safe(text)}</div>`).join("");
+  const left = x + marks.offsetLeft - hint.offsetWidth / 2;
+  hint.style.left = `${Math.max(0, Math.min(scrub.offsetWidth - hint.offsetWidth, left))}px`;
+}
+document.addEventListener("pointermove", nameMarks);
+document.addEventListener("pointerdown", nameMarks);
+document.documentElement.addEventListener("pointerleave", event => { if (event.pointerType === "mouse") hint.hidden = true; });
 function drawMoments() {
   const latest = moments.findLastIndex(({t}) => t <= time);
   document.getElementById("latest").textContent = latest < 0 ? "" : `Lap ${moments[latest].lap}: ${moments[latest].text}`;
