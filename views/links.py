@@ -12,3 +12,8 @@ def requested(name: str) -> str:
 def requested_int(name: str) -> int | None:
     value = requested(name)
     return int(value) if value.isdecimal() else None
+
+
+def driver_href(year: int, code: str) -> str:
+    # Relative, so it still works where the app is served under a path.
+    return f"driver?season={year}&who={code}"

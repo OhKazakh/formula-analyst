@@ -357,3 +357,26 @@ def test_a_tie_at_the_last_race_goes_to_the_leader_with_more_wins(points, wins, 
     outlook = championship.title_outlook({4: table}, FIVE_ROUNDS, 2025, 4, "Driver")
 
     assert championship.clinch_next(outlook, FIVE_ROUNDS, 2025, 4) == {1: gain}
+
+
+def test_replay_frames_follow_the_standings_round_by_round():
+    results = pd.DataFrame(
+        {
+            "Round": [1, 1, 2, 2],
+            "Session": "Race",
+            "Driver": ["VER", "NOR", "NOR", "VER"],
+            "Name": ["M V", "L N", "L N", "M V"],
+            "Team": "T",
+            "Position": [1, 2, 1, 3],
+            "Classified": True,
+            "Points": [25.0, 18.0, 25.0, 15.0],
+        }
+    )
+    schedule = pd.DataFrame({"Round": [1, 2], "EventName": ["A", "B"]})
+
+    frames = championship.replay_frames(results, schedule, 2)
+
+    assert [frame["event"] for frame in frames] == ["A", "B"]
+    assert [driver for driver, _ in frames[0]["order"]] == ["VER", "NOR"]
+    assert frames[1]["order"] == [["NOR", 43.0], ["VER", 40.0]]
+    assert len(championship.replay_frames(results, schedule, 1)) == 1
