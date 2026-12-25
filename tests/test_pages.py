@@ -325,3 +325,50 @@ def test_a_replay_link_starts_only_its_own_race_at_its_lap(race, linked):
     assert not app.exception
     expected = {"from": 90.0, "favourite": "NOR"} if linked else {}
     assert json.loads(app.json[0].value) == expected
+
+
+GHOST_LINK = {"ghost": "NOR", "stop": "20", "to": "15", "lap": "30"}
+
+
+def open_replay(race: str, link: dict) -> AppTest:
+    app = AppTest.from_file(APP, default_timeout=120)
+    app.query_params.update({"season": "2025", "race": race, "tab": "replay"} | link)
+    app.run()
+    app.run()
+    assert not app.exception
+    assert not app.warning
+    return app
+
+
+def test_a_shared_ghost_opens_with_its_stop_moved():
+    app = open_replay("austrian-grand-prix", GHOST_LINK)
+
+    assert app.toggle[0].value
+    assert app.selectbox(key="race:ghost_driver:2025:11").value == "NOR"
+    assert app.slider[0].value == 15
+    page = app.get("iframe")[0].proto.srcdoc
+    # The link copied from this replay carries the ghost, and the linked lap still wins.
+    assert '"ghost": "NOR", "stop": "20", "to": "15"' in page
+    data = json.loads(page.split("const DATA = ", 1)[1].split(";\n", 1)[0])
+    norris = next(car for car in data["cars"] if car["code"] == "NOR")
+    assert data["from"] == pytest.approx(norris["laps"][29][1], abs=3)
+
+
+@pytest.mark.parametrize(
+    ("race", "change"),
+    [
+        ("austrian-grand-prix", {"ghost": "XXX"}),
+        ("austrian-grand-prix", {"stop": "3"}),
+        ("austrian-grand-prix", {"to": "999"}),
+        ("austrian-grand-prix", {"to": "soon"}),
+        ("austrian-grand-prix", {"to": "20"}),
+        ("british-grand-prix", {}),
+    ],
+    ids=["driver", "stop", "lap too late", "not a lap", "the real lap", "a wet race"],
+)
+def test_a_bad_ghost_link_opens_the_replay_without_a_ghost(race, change):
+    app = open_replay(race, GHOST_LINK | change)
+
+    assert not app.toggle[0].value
+    assert not app.info
+    assert '"ghost": {' not in app.get("iframe")[0].proto.srcdoc

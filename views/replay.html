@@ -49,10 +49,18 @@ html, body { margin: 0; background: transparent; color: var(--text); font-family
 .driver .facts { flex: 1; min-width: 0; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.7; }
 .driver .facts b { color: var(--text); }
 .driver .facts .name { padding: 3px 8px; border-radius: 6px; margin-right: 6px; }
+.battle { padding-top: 4px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.battle[hidden] { display: none; }
+.battle .head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.battle b { color: var(--text); }
+.battle select { font: inherit; font-weight: 700; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 2px 4px; }
+.battle canvas { flex: none; height: 64px; margin-top: 4px; }
+/* The chart takes these lines' room, so the map stays a usable size. */
+.battling .key, .battling .latest { display: none; }
 canvas { flex: 1; min-height: 0; width: 100%; display: block; }
 /* The 3D track is drawn under the map, which keeps the cars, labels and pointer. */
 #ground { position: absolute; pointer-events: none; }
-#ground[hidden], #solid[hidden], #ride[hidden], #copy[hidden], .jumps[hidden], .clock[hidden] { display: none; }
+#ground[hidden], #solid[hidden], #ride[hidden], #copy[hidden], #clip[hidden], #duo[hidden], .jumps[hidden], .clock[hidden] { display: none; }
 #map { position: relative; }
 #map.solid { touch-action: pan-y; }
 .controls { display: flex; align-items: center; gap: 10px; padding-top: 6px; flex-wrap: wrap; }
@@ -152,6 +160,7 @@ input[type=range]:focus-visible { outline: 2px solid var(--red); outline-offset:
   .lap span { font-size: 18px; }
   .chip { font-size: 14px; padding: 4px 9px; }
   .controls { gap: 6px; }
+  .battle canvas { height: 56px; }
   .clock { display: none; }
   .speeds { order: 1; }
   /* Its lines of text need a taller frame, not a smaller map; views/theme.py makes room. */
@@ -160,7 +169,7 @@ input[type=range]:focus-visible { outline: 2px solid var(--red); outline-offset:
   .tower { width: auto; flex: 1; min-height: 0; }
 }
 @media (hover: none) {
-  button { height: 44px; }
+  button, .battle select { height: 44px; }
   .play { width: 44px; }
   .speeds button { padding: 0 10px; }
   .jumps button { width: 40px; }
@@ -189,6 +198,11 @@ input[type=range]:focus-visible { outline: 2px solid var(--red); outline-offset:
       <button id="solid" aria-pressed="false" title="Drag the map to turn it" hidden>3D</button>
       <button id="ride" aria-pressed="false" title="Ride behind the followed car" hidden>Ride along</button>
       <button id="zoom" aria-pressed="false">Zoom in</button>
+      <button id="duo" aria-pressed="false" title="Follow two drivers and the gap between them">Battle</button>
+    </div>
+    <div class="battle" id="battle" hidden>
+      <div class="head"><b id="main"></b> vs <select id="rival" aria-label="Second driver"></select><span id="between"></span></div>
+      <canvas id="gaps" role="img"></canvas>
     </div>
     <div class="timeline">
       <div class="marks" id="marks" aria-hidden="true"></div>
@@ -207,6 +221,7 @@ input[type=range]:focus-visible { outline: 2px solid var(--red); outline-offset:
       </div>
       <div class="speeds" id="speeds" role="group" aria-label="Playback speed"></div>
       <span class="clock" id="clock"></span>
+      <button id="clip" title="Save the next few seconds of the replay as a video" hidden>Save clip</button>
       <button id="copy" title="Copy a link that opens the replay at this lap" hidden>Copy link</button>
     </div>
   </div>
@@ -477,6 +492,12 @@ function line(points, color, width) {
   context.stroke();
 }
 
+// A label's height on the map, moved off the "Start and pits" words when it would print over them.
+function clearOfStart(x, y, width, [startX, startY, startWidth], height) {
+  if (Math.abs(x - startX) >= (width + startWidth) / 2 || Math.abs(y - startY) >= 15) return y;
+  return startY + 15 < height ? startY + 15 : startY - 15;
+}
+
 // The field starts in its grid slots and closes up to the timed positions over the first lap.
 function drawnAt(car) {
   if (DATA.duel) return car.now;
@@ -522,7 +543,9 @@ function drawMap(states) {
   const words = "Start and pits", room = context.measureText(words).width + 6;
   const before = {center: room / 2, left: 0, right: room}[context.textAlign];
   const atEdge = Math.max(before, Math.min(width - room + before, x0 + dx * (reach + 8)));
-  if (x0 > 0 && x0 < width) context.fillText(words, atEdge, y0 + dy * (reach + 12) + 4);
+  const startY = y0 + dy * (reach + 12) + 4;
+  const startAt = [atEdge + {center: 0, left: 1, right: -1}[context.textAlign] * room / 2, startY, room];
+  if (x0 > 0 && x0 < width) context.fillText(words, atEdge, startY);
 
   context.font = "12px 'Archivo', sans-serif";
   context.textAlign = "center";
@@ -533,7 +556,7 @@ function drawMap(states) {
   const shown = states.filter(item => item.state.running || DATA.duel);
   [...shown].reverse().forEach(({car}) => {
     const [x, y, near = 1] = car.at = screen(pointAt(drawnAt(car)));
-    const chosen = car.code === picked;
+    const chosen = car.code === picked || car.code === rival;
     // A car in the pits isn't racing the cars around it.
     context.globalAlpha = inPit(car, time) && !chosen ? 0.4 : 1;
     shape(car.shape, x, y, (chosen ? 9 : 7) * near);
@@ -555,13 +578,15 @@ function drawMap(states) {
     context.setLineDash([]);
     context.font = "700 12px 'Archivo', sans-serif";
     context.fillStyle = css("--text");
-    context.fillText(`${ghost.code} ghost`, x, y + 27);
+    const label = `${ghost.code} ghost`;
+    context.fillText(label, x, clearOfStart(x, y + 27, context.measureText(label).width, startAt, height));
   }
 
   // Codes go to the followed driver, then down the order, wherever one fits without covering another.
   const taken = [];
   context.font = "700 12px 'Archivo', sans-serif";
-  [...shown].sort((a, b) => (b.car.code === picked) - (a.car.code === picked)).forEach(({car}) => {
+  const rank = ({car}) => car.code === picked ? 2 : car.code === rival ? 1 : 0;
+  [...shown].sort((a, b) => rank(b) - rank(a)).forEach(({car}) => {
     const [x, y] = car.at;
     const words = inPit(car, time) ? `${car.code} PIT` : car.code, half = words === car.code ? 17 : 31;
     const fits = taken.every(([tx, ty, other]) => Math.abs(tx - x) > half + other + 4 || Math.abs(ty - y) > 21);
@@ -613,7 +638,16 @@ const safe = value => String(value).replace(/[&<>"']/g, c => ({"&": "&amp;", "<"
 const rows = document.getElementById("rows");
 cars.forEach(car => {
   car.row = rows.appendChild(document.createElement("button"));
-  car.row.addEventListener("click", () => { picked = picked === car.code ? null : car.code; listMoments(); dirty = true; });
+  car.row.addEventListener("click", () => {
+    if (rival) {
+      // Both stay followed: picking the second driver swaps the two.
+      if (car.code === rival) rival = picked;
+      picked = car.code;
+      setRival(rival);
+    } else picked = picked === car.code ? null : car.code;
+    listMoments();
+    dirty = true;
+  });
 });
 
 const lapTime = (value, digits = 1) => `${Math.floor(value / 60)}:${(value % 60).toFixed(digits).padStart(3 + digits, "0")}`;
@@ -657,7 +691,7 @@ function drawDriver(states) {
   }
   const extra = ghost ? `<div>${ghostGap(states)}</div>` : "";
   if (place < 0) { facts.innerHTML = `Pick a driver from the order to follow them.${extra}`; return; }
-  facts.innerHTML = `${badge(states[place].car)} ${describe(states, place).join(" · ")}${extra}`;
+  facts.innerHTML = rival ? extra : `${badge(states[place].car)} ${describe(states, place).join(" · ")}${extra}`;
 }
 
 // Pointing at a car, or tapping it, shows how it is doing.
@@ -690,6 +724,76 @@ function drawCard(states) {
   const [x, y] = car.at, left = x + 18 + card.offsetWidth > canvas.clientWidth ? x - 18 - card.offsetWidth : x + 18;
   card.style.left = `${canvas.offsetLeft + Math.max(0, left)}px`;
   card.style.top = `${canvas.offsetTop + Math.max(0, Math.min(canvas.clientHeight - card.offsetHeight, y - card.offsetHeight / 2))}px`;
+}
+
+// Two drivers followed at once, and the gap between them over the race.
+let rival = null;
+const battle = document.getElementById("battle"), rivals = document.getElementById("rival");
+const duo = document.getElementById("duo"), chart = document.getElementById("gaps");
+// Seconds the first car is ahead at the end of each lap both finished.
+function lapGaps(first, second) {
+  const whole = (car, lap) => lap && !(car.unfinished && lap === car.last);
+  return first.laps.filter(lap => whole(first, lap) && whole(second, second.byNumber[lap.number]))
+    .map(lap => [lap.number, second.byNumber[lap.number].end - lap.end]);
+}
+function setRival(code) {
+  rival = code;
+  battle.hidden = !rival;
+  document.querySelector(".replay").classList.toggle("battling", Boolean(rival));
+  select(duo, Boolean(rival));
+  if (rival) {
+    document.getElementById("main").textContent = picked;
+    rivals.innerHTML = cars.filter(car => car.code !== picked)
+      .map(car => `<option${car.code === rival ? " selected" : ""}>${safe(car.code)}</option>`).join("");
+  }
+  dirty = true;
+}
+duo.hidden = Boolean(DATA.duel) || cars.length < 2;
+duo.addEventListener("click", () => {
+  if (rival) return setRival(null);
+  // Starts with the car just ahead, the one being chased.
+  const states = order(time);
+  const at = Math.max(0, states.findIndex(item => item.car.code === picked));
+  picked = states[at].car.code;
+  listMoments();
+  setRival(states[at ? at - 1 : 1].car.code);
+});
+rivals.addEventListener("change", () => setRival(rivals.value));
+function drawBattle(states) {
+  if (!rival) return;
+  const one = states.find(item => item.car.code === picked), two = states.find(item => item.car.code === rival);
+  const [front, back] = states.indexOf(one) < states.indexOf(two) ? [one, two] : [two, one];
+  const stopped = [one, two].find(item => item.car.out && !item.state.running);
+  const gap = gapText(back.car, front, back).slice(1);
+  document.getElementById("between").textContent = stopped ? `${stopped.car.code} is out`
+    : gap ? `${front.car.code} ahead by ${gap}${gap.includes("lap") ? "" : " s"}` : "";
+  const ratio = window.devicePixelRatio || 1, width = chart.clientWidth, height = chart.clientHeight;
+  if (chart.width !== Math.round(width * ratio)) [chart.width, chart.height] = [Math.round(width * ratio), Math.round(height * ratio)];
+  const pen = chart.getContext("2d");
+  pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+  pen.clearRect(0, 0, width, height);
+  const gaps = lapGaps(one.car, two.car);
+  const most = Math.max(1, ...gaps.map(([, value]) => Math.abs(value)));
+  const across = lap => (lap - 1) / Math.max(1, DATA.laps - 1) * (width - 2) + 1;
+  const up = value => height / 2 - value / most * (height / 2 - 3);
+  const stroke = (from, to, color) => {
+    pen.strokeStyle = color; pen.lineWidth = 1; pen.beginPath(); pen.moveTo(...from); pen.lineTo(...to); pen.stroke();
+  };
+  stroke([0, height / 2], [width, height / 2], css("--border"));
+  pen.strokeStyle = css("--text");
+  pen.lineWidth = 2;
+  pen.beginPath();
+  gaps.forEach(([lap, value], i) => pen[i ? "lineTo" : "moveTo"](across(lap), up(value)));
+  pen.stroke();
+  const now = across(Math.min(DATA.laps, Math.floor(states[0].state.progress) + 1));
+  stroke([now, 0], [now, height], css("--red"));
+  pen.font = "11px 'Archivo', sans-serif";
+  pen.fillStyle = css("--muted");
+  pen.fillText(`${picked} ahead`, 2, 11);
+  pen.fillText(`${rival} ahead`, 2, height - 3);
+  pen.textAlign = "right";
+  pen.fillText(`±${most.toFixed(most < 10 ? 1 : 0)} s`, width - 2, 11);
+  chart.setAttribute("aria-label", `Gap between ${picked} and ${rival} at the end of each lap`);
 }
 
 // The race's key moments, and the followed driver's pit stops.
@@ -816,9 +920,9 @@ function drawTower(states) {
     const tyre = compound
       ? `<span class="tyre" style="border-color:${safe(colour)};color:${safe(colour)}" title="${safe(compound.toLowerCase())}">${LETTERS[compound] || "?"}</span>`
       : "<span></span>";
-    const classes = ["row", out ? "out" : "", car.code === picked ? "picked" : ""].join(" ");
-    car.row.className = classes;
-    car.row.setAttribute("aria-pressed", car.code === picked);
+    const followed = car.code === picked || car.code === rival;
+    car.row.className = ["row", out ? "out" : "", followed ? "picked" : ""].join(" ");
+    car.row.setAttribute("aria-pressed", followed);
     car.row.style.height = `${height}px`;
     car.row.style.transform = `translateY(${index * height}px)`;
     car.row.innerHTML = `<span class="pos">${index + 1}</span>`
@@ -900,7 +1004,7 @@ solidButton.addEventListener("click", async () => {
   resize();
 });
 document.addEventListener("keydown", event => {
-  if (event.target.closest("input")) return;
+  if (event.target.closest("input, select")) return;
   if (event.code === "Space" && !event.target.closest("button")) { event.preventDefault(); setPlaying(!playing); }
   const step = {ArrowLeft: -1, ArrowRight: 1}[event.code];
   if (step) {
@@ -912,7 +1016,71 @@ document.addEventListener("keydown", event => {
   }
 });
 
-// A link to the lap on screen, following the same driver. A moved pit stop isn't part of it.
+// A few seconds of the replay as a video, recorded in the browser. No sound.
+const CLIP = 8; // seconds
+const clipButton = document.getElementById("clip"), film = document.createElement("canvas");
+const videoType = window.MediaRecorder && film.captureStream
+  && ["video/mp4;codecs=avc1", "video/webm", "video/mp4"].find(type => MediaRecorder.isTypeSupported(type));
+clipButton.hidden = !videoType;
+let recorder = null;
+// One frame: the lap, the map (flat or 3D) and, in a battle, the gap chart.
+function shoot() {
+  const ratio = canvas.width / canvas.clientWidth, pen = film.getContext("2d");
+  pen.fillStyle = css("--surface");
+  pen.fillRect(0, 0, film.width, film.height);
+  if (solid) pen.drawImage(ground, 0, 34 * ratio, canvas.width, canvas.height);
+  pen.drawImage(canvas, 0, 34 * ratio);
+  pen.fillStyle = css("--text");
+  pen.font = `700 ${18 * ratio}px 'Archivo', sans-serif`;
+  const lap = DATA.duel ? lapTime(Math.min(time, DATA.end), 2) : `Lap ${Math.min(DATA.laps, shownLap)}/${DATA.laps}`;
+  pen.fillText([lap, document.getElementById("status").textContent].filter(Boolean).join(" · "), 12 * ratio, 24 * ratio);
+  if (!rival) return;
+  const top = 34 * ratio + canvas.height;
+  pen.font = `${13 * ratio}px 'Archivo', sans-serif`;
+  pen.fillText(`${picked} vs ${rival} · ${document.getElementById("between").textContent}`, 12 * ratio, top + 16 * ratio);
+  pen.drawImage(chart, 12 * ratio, top + 22 * ratio, film.width - 24 * ratio, 64 * ratio);
+}
+function record() {
+  const ratio = canvas.width / canvas.clientWidth, even = value => 2 * Math.round(value / 2);
+  film.width = even(canvas.width);
+  film.height = even(canvas.height + (34 + (rival ? 94 : 0)) * ratio);
+  shoot();
+  const parts = [], wasPlaying = playing;
+  const stream = film.captureStream(30);
+  recorder = new MediaRecorder(stream, {mimeType: videoType, videoBitsPerSecond: 6e6});
+  recorder.ondataavailable = event => parts.push(event.data);
+  let left = CLIP;
+  const count = () => { clipButton.textContent = `Stop (${left})`; };
+  const timer = setInterval(() => { left -= 1; left ? count() : recorder.stop(); }, 1000);
+  recorder.onstop = () => {
+    clearInterval(timer);
+    stream.getTracks().forEach(track => track.stop());
+    recorder = null;
+    if (!wasPlaying) setPlaying(false);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob(parts, {type: videoType}));
+    link.download = `replay.${videoType.startsWith("video/mp4") ? "mp4" : "webm"}`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    clipButton.textContent = "Clip saved";
+    setTimeout(() => { if (!recorder) clipButton.textContent = "Save clip"; }, 2000);
+  };
+  recorder.start();
+  count();
+  setPlaying(true);
+}
+clipButton.addEventListener("click", () => {
+  if (recorder) return recorder.stop();
+  try { record(); }
+  catch (error) {
+    console.error(error);
+    recorder = null;
+    clipButton.textContent = "Can't record here";
+    clipButton.disabled = true;
+  }
+});
+
+// A link to the lap on screen, following the same driver, with the ghost car if one is on.
 const copyButton = document.getElementById("copy");
 copyButton.hidden = !DATA.link;
 copyButton.addEventListener("click", async () => {
@@ -976,7 +1144,9 @@ function frame(now) {
     drawMap(states);
     drawCard(states);
     // The text only needs a few updates a second.
-    if (!playing || now - towerAt > 100) { drawTower(states); drawDriver(states); drawMoments(); towerAt = now; }
+    if (!playing || now - towerAt > 100) { drawTower(states); drawDriver(states); drawBattle(states); drawMoments(); towerAt = now; }
+    // Straight after the 3D draw, while its picture can still be copied.
+    if (recorder) shoot();
     scrub.value = DATA.duel ? time : Math.round(time);
     scrub.setAttribute("aria-valuetext", document.getElementById("lap").textContent);
     document.getElementById("done").style.width = share(time);

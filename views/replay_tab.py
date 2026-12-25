@@ -67,7 +67,38 @@ def qualifying_duel(race: races.Race, bundle_version: str) -> dict | None:
     ) | {"compounds": session.compound_colors, "favourite": first}
 
 
-def add_ghost(replay: dict, race: races.Race, bundle_version: str) -> dict:
+def linked_race(race: races.Race) -> bool:
+    params = share_params(race)
+    return all(requested(name) == params.get(name, "") for name in ("season", "race", "session"))
+
+
+def linked_ghost(race: races.Race, bundle_version: str) -> tuple[str, what_if.Stop, int] | None:
+    """The moved stop a shared link asks for, or None if this race can't estimate it."""
+    driver = requested("ghost")
+    if not driver or not linked_race(race):
+        return None
+    reason, movable, model = data.what_if_inputs(
+        race.year, race.event, race.session, bundle_version, race
+    )
+    if reason:
+        return None
+    lap, to = requested_int("stop"), requested_int("to")
+    stop = next((stop for stop in movable.get(driver, []) if stop.lap == lap), None)
+    if stop is None or to is None or to == stop.lap or not stop.earliest <= to <= stop.latest:
+        return None
+    try:
+        what_if.move(race.laps, model, driver, stop, to)
+    except what_if.CantEstimate:
+        return None
+    return driver, stop, to
+
+
+def add_ghost(
+    replay: dict,
+    race: races.Race,
+    bundle_version: str,
+    linked: tuple[str, what_if.Stop, int] | None = None,
+) -> dict:
     """The replay with a ghost of a driver whose pit stop is moved, once one has been moved."""
     reason, movable, model = data.what_if_inputs(
         race.year, race.event, race.session, bundle_version, race
@@ -75,7 +106,7 @@ def add_ghost(replay: dict, race: races.Race, bundle_version: str) -> dict:
     if reason:
         st.info(f"No ghost car for this race. {reason}")
         return replay
-    chosen = choose_stop(race, movable, "ghost")
+    chosen = choose_stop(race, movable, "ghost", linked=linked)
     if chosen is None:
         return replay
     driver, stop, to = chosen
@@ -103,6 +134,7 @@ def add_ghost(replay: dict, race: races.Race, bundle_version: str) -> dict:
         "favourite": driver,
         "end": max(replay["end"], ghost["laps"][-1][2]),
         "from": max(first_change, 0),
+        "link": replay["link"] | {"ghost": driver, "stop": str(stop.lap), "to": str(to)},
     }
 
 
@@ -115,8 +147,7 @@ def share_params(race: races.Race) -> dict[str, str]:
 
 def linked_moment(replay: dict, race: races.Race) -> dict:
     """Where a shared link starts this replay, and who it follows; empty on any other race."""
-    params = share_params(race)
-    if any(requested(name) != params.get(name, "") for name in ("season", "race", "session")):
+    if not linked_race(race):
         return {}
     lap = requested_int("lap")
     starts = [row[1] for car in replay["cars"] for row in car["laps"] if row[0] == lap]
@@ -134,7 +165,7 @@ def replay_tab(race: races.Race, bundle_version: str) -> None:
         return
     sessions = data.bundled_sessions(bundle_version)
     weekend = sessions[(sessions["Year"] == race.year) & (sessions["EventName"] == race.event)]
-    mode, moved = RACE, False
+    mode, moved, ghost = RACE, False, None
     if race.session == races.RACE:
         with st.container(horizontal=True, vertical_alignment="center"):
             if "Qualifying" in set(weekend["Session"]):
@@ -149,8 +180,11 @@ def replay_tab(race: races.Race, bundle_version: str) -> None:
                     or RACE
                 )
             if mode == RACE:
+                ghost = linked_ghost(race, bundle_version)
                 moved = st.toggle(
-                    "Ghost car with a moved pit stop", key=race_key(race, "replay_ghost")
+                    "Ghost car with a moved pit stop",
+                    value=ghost is not None,
+                    key=race_key(race, "replay_ghost"),
                 )
     if mode == QUALIFYING:
         replay = qualifying_duel(race, bundle_version)
@@ -165,9 +199,14 @@ def replay_tab(race: races.Race, bundle_version: str) -> None:
             st.info("There are no lap times to replay for this session.")
             return
         replay = replay | {"compounds": race.compound_colors, "favourite": favourite() or ""}
-        replay |= linked_moment(replay, race) | {"link": share_params(race)}
+        moment = linked_moment(replay, race)
+        replay |= moment | {"link": share_params(race)}
         if moved:
-            replay = add_ghost(replay, race, bundle_version)
+            replay = add_ghost(replay, race, bundle_version, ghost)
+            # The linked lap wins over the ghost's own start, while it shows the linked stop.
+            link = replay["link"]
+            if ghost and (link.get("ghost"), link.get("to")) == (ghost[0], str(ghost[2])):
+                replay |= moment
     heights = track_heights(race.track, race_location(race, bundle_version))
     replay |= {"heights": heights}
     # The data sits inside a script tag, so a "</" in it must not close the tag.
