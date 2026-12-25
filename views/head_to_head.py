@@ -5,7 +5,7 @@ import streamlit as st
 
 from src import championship, head_to_head, seasons
 from src.charts import FALLBACK_COLOR, rgb
-from views import data, logos, theme
+from views import data, logos, tables, theme
 from views.links import driver_href, requested, requested_int
 from views.ruler import pick_season
 from views.state import driver_code, favourite, initial, remembered_season
@@ -45,6 +45,14 @@ STYLE = f"""<style>
   .h2h-row .value {{ font-size: 20px; }}
   .h2h-row .label {{ font-size: 13px; }}
 }}
+@media (prefers-reduced-motion: no-preference) {{
+  .h2h-side {{ animation: from-left 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }}
+  .h2h-side:last-child {{ animation-name: from-right; }}
+  .h2h-row .bar {{ animation: widen 0.7s ease-out 0.3s backwards; }}
+}}
+@keyframes from-left {{ from {{ transform: translateX(-100%); }} }}
+@keyframes from-right {{ from {{ transform: translateX(100%); }} }}
+@keyframes widen {{ from {{ width: 0; }} }}
 </style>"""
 # The gap in seconds that fills a side of its bar.
 FULL_QUALI_GAP = 0.5
@@ -301,10 +309,6 @@ def render() -> None:
 
     st.header("Round by round")
     shown = round_table(table, (first, second))
-    st.dataframe(
+    tables.show(
         shown,
-        placeholder="–",
-        hide_index=True,
-        width="stretch",
-        height=35 * (len(shown) + 1) + 3,
     )

@@ -20,6 +20,14 @@ def totals(results: pd.DataFrame, code: str, after_round: int) -> dict[str, int]
     return {"wins": int((finished == 1).sum()), "podiums": int((finished <= 3).sum())}
 
 
+def finishes(results: pd.DataFrame, code: str, after_round: int) -> pd.Series:
+    """Grand Prix finish by round: 0 when not classified, missing for a round they sat out."""
+    raced = results[(results["Session"] == races.RACE) & (results["Round"] <= after_round)]
+    mine = raced[raced["Driver"] == code].set_index("Round")
+    places = mine["Position"].where(mine["Classified"].astype(bool), 0)
+    return places.reindex(sorted(raced["Round"].unique()))
+
+
 def against_teammates(table: pd.DataFrame, code: str) -> pd.DataFrame:
     """The season's teammate pairs that include this driver, each seen from their side."""
     swapped = table.rename(

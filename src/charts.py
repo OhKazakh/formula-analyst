@@ -99,6 +99,8 @@ def finish(figure: go.Figure, height: int, **layout: object) -> go.Figure:
         margin={"l": 10, "r": 10, "t": 30, "b": 10},
         legend={"orientation": "h", "x": 0, "xanchor": "left", "y": 1.02, "yanchor": "bottom"},
         hovermode="closest",
+        # Anywhere in the plot shows the nearest value, not only a spot right on a line.
+        hoverdistance=-1,
     )
     figure.update_layout(**layout)
     figure.update_xaxes(automargin=True)

@@ -2,13 +2,14 @@ import pandas as pd
 import streamlit as st
 
 from src import analysis, championship, conditions, races, seasons
-from views import logos, theme
+from views import logos, tables, theme
 from views.data import show
+from views.links import driver_links
 from views.state import favourite, race_key, with_favourite
 from views.text import lap_ranges, listing, plural
 
 ALL_DRIVERS = "All drivers"
-BADGE = st.column_config.ImageColumn("Team", width="small")
+BADGE = st.column_config.ImageColumn("Team")
 STANDINGS_HEIGHT = 423
 DECISIONS = {
     "Penalty": ("penalty", "penalties"),
@@ -157,32 +158,29 @@ def championship_section(race: races.Race, season: seasons.Season | None) -> Non
     colors = championship.team_colors(season.results, styles)
     previous = previous_round(season, race.round_number) is not None
     config = {
-        "Pos": st.column_config.NumberColumn(width="small"),
         "Badge": BADGE,
-        "Driver": st.column_config.TextColumn(width=170),
-        "Team": st.column_config.TextColumn(width=170),
         "Points": st.column_config.NumberColumn(format="%g"),
         "This race": st.column_config.NumberColumn(format="+%g"),
     }
     left, right = st.columns(2)
-    left.dataframe(
-        theme.favourite_rows(
-            standings_frame(drivers, "Name", "Driver", colors, race.year, previous),
-            drivers["Driver"].eq(favourite()),
-        ),
-        hide_index=True,
-        width="stretch",
-        height=STANDINGS_HEIGHT,
-        column_config=config,
-    )
-    if not teams.empty:
-        right.dataframe(
-            standings_frame(teams, "Team", "Team", colors, race.year, previous),
-            placeholder="–",
-            hide_index=True,
-            width="stretch",
+    left.html(
+        tables.markup(
+            theme.favourite_rows(
+                standings_frame(drivers, "Name", "Driver", colors, race.year, previous),
+                drivers["Driver"].eq(favourite()),
+            ),
+            links=driver_links(race.year, drivers["Driver"], drivers["Name"]),
             height=STANDINGS_HEIGHT,
             column_config=config,
+        )
+    )
+    if not teams.empty:
+        right.html(
+            tables.markup(
+                standings_frame(teams, "Team", "Team", colors, race.year, previous),
+                height=STANDINGS_HEIGHT,
+                column_config=config,
+            )
         )
     st.caption(
         "Standings after this round, with the points scored here, sprint included, and the "
@@ -275,16 +273,11 @@ def race_control_section(race: races.Race) -> None:
         decided = penalties_table(race, penalties)
         if decided["Lap"].isna().all():
             decided = decided.drop(columns="Lap")
-        st.dataframe(
+        tables.show(
             decided,
-            placeholder="–",
-            hide_index=True,
-            width="stretch",
             column_config={
-                "Lap": st.column_config.NumberColumn(width="small", format="%d"),
+                "Lap": st.column_config.NumberColumn(format="%d"),
                 "Badge": BADGE,
-                "Penalty": st.column_config.TextColumn(width=170),
-                "Reason": st.column_config.TextColumn(width=480),
             },
         )
     if text := track_limits_text(conditions.track_limits(race.messages)):
@@ -301,16 +294,9 @@ def race_control_section(race: races.Race) -> None:
     shown = table[table["Type"].isin(chosen or present)]
     if shown["Lap"].isna().all():
         shown = shown.drop(columns="Lap")
-    st.dataframe(
+    tables.show(
         shown,
-        placeholder="–",
-        hide_index=True,
-        width="stretch",
-        height=min(420, 35 * (len(shown) + 1) + 3),
-        column_config={
-            "Lap": st.column_config.NumberColumn(width="small"),
-            "Message": st.column_config.TextColumn(width=760),
-        },
+        height=460,
     )
 
 

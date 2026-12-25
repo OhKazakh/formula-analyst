@@ -3,6 +3,7 @@ from base64 import b64decode
 import numpy as np
 import pandas as pd
 import pytest
+from page_tables import page_tables
 from streamlit.testing.v1 import AppTest
 
 from src import predictions, race_model, seasons
@@ -198,7 +199,7 @@ def test_the_page_says_its_places_are_from_qualifying():
     # Verstappen won from 17th on the grid, after qualifying 12th.
     app = open_review(2024, 21)
 
-    row = app.dataframe[-2].value.set_index("Round").loc[21]
+    row = page_tables(app)[-2].set_index("Round").loc["21"]
     assert row["Picked"] == "NOR, qualified P1"
     assert row["Winner"] == "VER, qualified P12"
     assert any("**VER** qualified P12 and won." in text.value for text in app.markdown)
@@ -218,7 +219,7 @@ def test_only_drivers_who_took_the_start_have_a_finish():
 def test_the_review_names_the_drivers_it_leaves_out():
     app = open_review(2026, 1)
 
-    finished = app.dataframe[-1].value
+    finished = page_tables(app)[-1]
     assert "Oscar Piastri" not in finished["Driver"].tolist()
     notes = " ".join(caption.value for caption in app.caption)
     assert "Didn't start: Oscar Piastri and Nico Hülkenberg." in notes
@@ -227,7 +228,7 @@ def test_the_review_names_the_drivers_it_leaves_out():
 
 def test_badges_use_the_colour_of_the_team_raced_for():
     # Bearman stood in at Ferrari, then raced for Haas.
-    finished = open_review(2024, 2).dataframe[-1].value.set_index("Driver")["Badge"]
+    finished = page_tables(open_review(2024, 2))[-1].set_index("Driver")["Team"]
 
     svg = b64decode(finished["Oliver Bearman"].split(",")[1]).decode()
     assert "#e80020" in svg

@@ -2,12 +2,13 @@ import pandas as pd
 import streamlit as st
 
 from src import analysis, ideal_lap, races, sessions
-from views import data, logos, theme, tyres
+from views import data, logos, tables, theme, tyres
 from views.data import show
+from views.links import driver_links
 from views.loading import loading
 from views.state import favourite
 
-BADGE = st.column_config.ImageColumn("Team", width=44)
+BADGE = st.column_config.ImageColumn("Team")
 COMPUTER_GAP = "vs computer"
 
 
@@ -130,12 +131,10 @@ def qualifying_tab(race: races.Race, bundle_version: str) -> None:
             "Gap": results["Gap"].map(gap_text),
         }
     )
-    st.dataframe(
+    tables.show(
         fastest_cells(table, labels, results[labels]),
-        hide_index=True,
-        width="stretch",
-        height=35 * (len(table) + 1) + 3,
-        column_config={"Pos": st.column_config.NumberColumn(width=44), "Badge": BADGE},
+        links=driver_links(race.year, results["Driver"]),
+        column_config={"Badge": BADGE},
     )
     st.caption(
         f"Each driver's best lap in {', '.join(labels[:-1])} and {labels[-1]}, without laps "
@@ -179,11 +178,10 @@ def computer_section(
             COMPUTER_GAP: versus.map(signed),
         }
     ).loc[order]
-    st.dataframe(
+    tables.show(
         beaten_cells(table, (versus < 0).loc[order]),
-        hide_index=True,
-        width="content",
-        height=35 * (len(table) + 1) + 3,
+        wide=False,
+        links=driver_links(race.year, results["Driver"]),
         column_config={"Badge": BADGE},
     )
     st.caption(
@@ -224,16 +222,11 @@ def practice_tab(race: races.Race) -> None:
             "Laps": results["Laps"],
         }
     )
-    st.dataframe(
+    tables.show(
         theme.favourite_rows(table, table["Driver"].eq(favourite())),
-        placeholder="–",
-        hide_index=True,
-        width="stretch",
-        height=35 * (len(table) + 1) + 3,
         column_config={
-            "Pos": st.column_config.NumberColumn(width=44),
             "Badge": BADGE,
-            "Tyre": st.column_config.ImageColumn("Tyre", width=60),
+            "Tyre": st.column_config.ImageColumn("Tyre"),
         },
     )
     st.caption(

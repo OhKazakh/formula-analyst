@@ -56,10 +56,34 @@ GLOBAL_STYLE = """<style>
   [data-testid="stExpander"] summary { padding: 14px; }
   [data-testid="stExpanderDetails"] { padding: 14px 14px 18px; }
 }
+/* "Nothing here yet" is a quiet note, not a bright blue box. */
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentInfo"]) {
+  background: light-dark(#F7F4F1, #1C1C25); color: light-dark(#606066, #AAAAAA);
+  border-left: 4px solid #E10600;
+}
 /* Chosen drivers are quiet chips: solid red is kept for the open tab. */
 [data-tag] {
   background: light-dark(#EDEAE7, #303037) !important;
   color: light-dark(#15151E, #FFFFFF) !important;
+}
+/* Whatever opens a page rises to meet the pointer and gives under a press. Rows only tint. */
+.lift {
+  transition: box-shadow 0.25s, border-color 0.25s, scale 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.lift:focus-visible { position: relative; z-index: 1; }
+@media (hover: hover) {
+  .lift:hover {
+    position: relative; z-index: 1;
+    box-shadow: 0 14px 32px light-dark(rgba(21, 21, 30, 0.22), rgba(0, 0, 0, 0.65));
+  }
+  .hero .name a:hover {
+    text-decoration: underline !important; text-decoration-thickness: 3px !important;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @media (hover: hover) { .lift:hover { scale: 1.045; } }
+  .lift:focus-visible { scale: 1.045; }
+  .lift:active { scale: 0.97; transition-duration: 0.08s; }
 }
 /* A season of columns doesn't fit a phone, so the points-per-round grid scrolls sideways. */
 @media (max-width: 640px) {
@@ -83,7 +107,7 @@ GLOBAL_STYLE = """<style>
   [data-testid="stExpandSidebarButton"] { min-width: 44px; min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-testid="stSidebar"], [data-testid="stTab"] { transition: none !important; }
+  [data-testid="stSidebar"], [data-testid="stTab"], .lift { transition: none !important; }
 }
 /* On touch screens Plotly's drag layer swallows swipes, so the page can't be scrolled from a
    chart, and the table toolbar is always shown, on top of whatever is above the table. */
@@ -101,6 +125,35 @@ FAVOURITE_ROW = "background-color: rgba(225, 6, 0, 0.12)"
 FASTEST_MARK = " ◆"
 PERSONAL_BEST_MARK = " ●"
 FAVOURITE_MARK = " ★"
+
+TILES_STYLE = """<style>
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
+.tiles .tile {
+  padding: 12px 14px; border-radius: 12px; min-width: 0; text-decoration: none !important;
+}
+.tiles .over, .tiles .under { font-size: 13px; }
+.tiles .main { font-size: 18px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: no-preference) {
+  .tiles .tile { animation: tile-in 0.4s ease-out calc(var(--at) * 25ms) backwards; }
+}
+@keyframes tile-in { from { opacity: 0; transform: translateY(12px); } }
+</style>"""
+
+
+def tiles(items: list[tuple[str, str, str, str, str, str]]) -> str:
+    """Coloured tiles: fill, ink, the line above, the name, the line below and a link or ""."""
+    cells = "".join(
+        (
+            f'<a class="tile lift" href="{html.escape(href)}" target="_self"'
+            if href
+            else '<div class="tile"'
+        )
+        + f' style="--at:{at};background:{fill};color:{ink}">'
+        f'<div class="over">{html.escape(over)}</div><div class="main">{html.escape(main)}</div>'
+        f'<div class="under">{html.escape(under)}</div>' + ("</a>" if href else "</div>")
+        for at, (fill, ink, over, main, under, href) in enumerate(items)
+    )
+    return f'{TILES_STYLE}<div class="tiles">{cells}</div>'
 
 
 def pill(text: str, fill: str, ink: str, width: int) -> str:

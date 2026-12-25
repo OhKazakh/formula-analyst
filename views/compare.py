@@ -2,7 +2,7 @@ import pandas as pd
 import streamlit as st
 
 from src import championship, seasons
-from views import data
+from views import data, tables
 from views.state import favourite
 
 
@@ -60,16 +60,7 @@ def compare_view(season: seasons.Season, after: int, bundle_version: str) -> Non
     )
     table = pd.concat([side(value, name, upto) for value, upto in halves.values()], axis=1)
     table = table.sort_index().rename_axis("Round").reset_index()
-    st.dataframe(
-        table.style.format(
-            {column: "{:g}" for column in table if column.endswith(("points", "total"))},
-        ),
-        # A Styler's na_rep doesn't reach Streamlit's grid, which prints "None" on its own.
-        placeholder="–",
-        hide_index=True,
-        width="stretch",
-        height=35 * (len(table) + 1) + 3,
-    )
+    tables.show(table)
     st.caption(
         "Race and sprint points by round number, so the two columns can be different races. "
         "Sprints and the fastest-lap point differ between seasons."

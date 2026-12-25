@@ -4,9 +4,9 @@ import pandas as pd
 import streamlit as st
 
 from src import championship, predictions, seasons
-from src.charts import Styles
-from views import data, logos, theme
-from views.links import requested_int
+from src.charts import FALLBACK_COLOR, Styles
+from views import data, logos, tables, theme
+from views.links import race_href, requested_int
 from views.podium import guess_the_podium
 from views.state import (
     favourite,
@@ -18,9 +18,7 @@ from views.state import (
 )
 from views.text import listing, plural
 
-BADGE = st.column_config.ImageColumn("Team", width=44)
-PLACE = st.column_config.NumberColumn(width=84)
-NAME = st.column_config.TextColumn(width=180)
+BADGE = st.column_config.ImageColumn("Team")
 OUTCOME_WIDTH = 104
 # formula1.com's purple for spot on, green for places gained and red for places lost.
 OUTCOMES = {
@@ -83,11 +81,9 @@ def outcome(places: int) -> str:
 
 
 def show_table(table: pd.DataFrame, marked: pd.Series, columns: dict) -> None:
-    st.dataframe(
+    tables.show(
         theme.favourite_rows(table, marked),
-        hide_index=True,
-        width="content",
-        height=35 * (len(table) + 1) + 3,
+        wide=False,
         column_config=columns,
     )
 
@@ -205,11 +201,7 @@ def review(weekend: Weekend, bundle_version: str, heading: str) -> None:
         table,
         raced["Driver"].eq(favourite()).reset_index(drop=True),
         {
-            "Finished": PLACE,
             "Badge": BADGE,
-            "Driver": NAME,
-            "Predicted": PLACE,
-            "Qualified": PLACE,
             "Result": st.column_config.ImageColumn(
                 "Against the prediction", width=OUTCOME_WIDTH + 52
             ),
@@ -242,7 +234,7 @@ def forecast(weekend: Weekend, bundle_version: str, heading: str) -> None:
     show_table(
         table,
         predicted["Driver"].eq(favourite()).reset_index(drop=True),
-        {"Predicted": PLACE, "Badge": BADGE, "Driver": NAME, "Qualified": PLACE},
+        {"Badge": BADGE},
     )
     st.caption(how_it_works(bundle_version))
 
@@ -263,12 +255,14 @@ def overall(bundle_version: str) -> None:
         "Winners called",
         f"{model['winner']:.0%}",
         f"{points(model['winner'] - grid['winner'])} on pole position",
+        border=True,
         help="How often the model's pick won, against how often the pole sitter won.",
     )
     podium.metric(
         "Podium places",
         f"{model['podium']:.0%}",
         f"{points(model['podium'] - grid['podium'])} on the qualifying order",
+        border=True,
         help="How much of the podium was in the model's top three.",
     )
     places.metric(
@@ -276,6 +270,7 @@ def overall(bundle_version: str) -> None:
         f"{model['position_error']:.2f}",
         f"{model['position_error'] - grid['position_error']:+.2f} on the qualifying order",
         delta_color="inverse",
+        border=True,
         help="How far each finish was from the predicted place.",
     )
     st.caption(
@@ -322,6 +317,18 @@ def record_table(record: pd.DataFrame, season: seasons.Season, table: pd.DataFra
     )
 
 
+def called_tiles(record: pd.DataFrame, season: seasons.Season) -> str:
+    """Each race in its winner's colour, and whether the model saw it coming."""
+    items = []
+    for row in record.itertuples():
+        color = round_styles(season, row.Round).get(row.Winner, {}).get("color", FALLBACK_COLOR)
+        event = season.event_name(row.Round).removesuffix(" Grand Prix")
+        under = "✓ Called it" if row.Called else f"× Picked {row.Picked}"
+        href = race_href(season.year, season.event_name(row.Round))
+        items.append((*logos.tile(color), event, row.Winner, under, href))
+    return theme.tiles(items)
+
+
 def season_record(season: seasons.Season, table: pd.DataFrame) -> None:
     record = predictions.season_record(table, season.year)
     st.header(f"How did it do in {season.year}?")
@@ -334,30 +341,26 @@ def season_record(season: seasons.Season, table: pd.DataFrame) -> None:
         f"{pole_wins} for the pole sitter, and was {record['ModelError'].mean():.2f} places off "
         f"on average, against {record['GridError'].mean():.2f} for the qualifying order."
     )
-    st.dataframe(
-        record_table(record, season, table),
-        hide_index=True,
-        width="content",
-        height=35 * (len(record) + 1) + 3,
-        column_config={
-            "Round": st.column_config.NumberColumn(width=60),
-            "Grand Prix": st.column_config.TextColumn(width=150),
-            "Pick badge": st.column_config.ImageColumn("Pick team", width=44),
-            "Picked": st.column_config.TextColumn(width=150),
-            "Winner badge": st.column_config.ImageColumn("Winner team", width=44),
-            "Winner": st.column_config.TextColumn(width=150),
-            "Result": st.column_config.ImageColumn("Result", width=RESULT_WIDTH + 8),
-            "Podium": st.column_config.TextColumn(
-                width=70, help="Podium finishers it had in its top three"
-            ),
-            "Places off": st.column_config.NumberColumn(
-                width=80, help="How far each finish was from the predicted place, on average"
-            ),
-            "Grid places off": st.column_config.NumberColumn(
-                width=110, help="The same for the qualifying order"
-            ),
-        },
-    )
+    st.html(called_tiles(record, season))
+    with st.expander("Every race in detail"):
+        tables.show(
+            record_table(record, season, table),
+            wide=False,
+            column_config={
+                "Pick badge": st.column_config.ImageColumn(""),
+                "Winner badge": st.column_config.ImageColumn(""),
+                "Result": st.column_config.ImageColumn("Result"),
+                "Podium": st.column_config.TextColumn(
+                    help="Podium finishers it had in its top three"
+                ),
+                "Places off": st.column_config.NumberColumn(
+                    help="How far each finish was from the predicted place, on average"
+                ),
+                "Grid places off": st.column_config.NumberColumn(
+                    help="The same for the qualifying order"
+                ),
+            },
+        )
 
 
 def render() -> None:

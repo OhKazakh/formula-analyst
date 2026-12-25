@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from page_tables import page_tables
 from streamlit.testing.v1 import AppTest
 
 from src.charts import FALLBACK_COLOR
@@ -41,11 +42,12 @@ def open_championship(year: int, round_number: int, view: str) -> AppTest:
 
 
 def with_column(app: AppTest, column: str):
-    return next(table for table in app.dataframe if column in table.value.columns)
+    return next(table for table in page_tables(app) if column in table.columns)
 
 
-# Streamlit's grid prints "None" in an empty cell unless it's given a placeholder,
-# whatever a Styler's na_rep says.
+MISSING_TEXT = {"None", "nan", "NaN", "NaT", "<NA>"}
+
+
 @pytest.mark.parametrize(
     ("year", "round_number", "view", "column"),
     [
@@ -58,8 +60,8 @@ def with_column(app: AppTest, column: str):
 def test_empty_championship_cells_are_not_shown_as_none(year, round_number, view, column):
     table = with_column(open_championship(year, round_number, view), column)
 
-    assert table.value[column].isna().any()
-    assert table.proto.placeholder == "–"
+    assert "–" in table[column].tolist()
+    assert not table.isin(MISSING_TEXT).any().any()
 
 
 @pytest.mark.parametrize(
@@ -67,11 +69,10 @@ def test_empty_championship_cells_are_not_shown_as_none(year, round_number, view
     [
         (2018, "australian-grand-prix", None, "overview", "Move", "–"),
         (2019, "australian-grand-prix", None, "overview", "Lap", "–"),
-        (2018, "bahrain-grand-prix", None, "timing", "Tyre history", "–"),
+        (2018, "bahrain-grand-prix", None, "timing", "Tyre", "–"),
         (2018, "australian-grand-prix", None, "timing", "HAM tyre", ""),
         (2018, "bahrain-grand-prix", "practice-3", "results", "Tyre", "–"),
         (2025, "spanish-grand-prix", "practice-3", "long runs", "Tyre", "–"),
-        (2018, "azerbaijan-grand-prix", None, "telemetry", "Tyre age", "–"),
         (2020, "austrian-grand-prix", None, "telemetry", "Difference", "–"),
     ],
     ids=[
@@ -81,17 +82,21 @@ def test_empty_championship_cells_are_not_shown_as_none(year, round_number, view
         "lap tyre",
         "practice tyre",
         "run tyre",
-        "age",
         "corner",
     ],
 )
 def test_empty_race_cells_are_not_shown_as_none(year, race, session, tab, column, placeholder):
     app = open_session(year, race, session, tab)
-    tables = [table for table in app.dataframe if column in table.value.columns]
-    with_gaps = [table for table in tables if table.value.isna().any().any()]
+    tables = [table for table in page_tables(app) if column in table.columns]
 
-    assert with_gaps
-    assert all(table.proto.placeholder == placeholder for table in with_gaps)
+    assert any(placeholder in table[column].tolist() for table in tables)
+    assert not any(table.isin(MISSING_TEXT).any().any() for table in tables)
+
+
+def test_a_lap_card_says_when_the_tyre_age_is_missing():
+    app = open_session(2018, "azerbaijan-grand-prix", None, "telemetry")
+
+    assert any("age not known" in block.proto.body for block in app.get("html"))
 
 
 @pytest.mark.parametrize("session", ["qualifying", "practice-1"])
@@ -99,13 +104,13 @@ def test_race_control_has_no_lap_column_outside_a_race(session):
     app = open_session(2024, "italian-grand-prix", session, "conditions")
 
     messages = with_column(app, "Message")
-    assert "Lap" not in messages.value.columns
+    assert "Lap" not in messages.columns
 
 
 def test_race_control_keeps_the_lap_column_in_a_race():
     app = open_session(2024, "italian-grand-prix", None, "overview")
 
-    assert "Lap" in with_column(app, "Message").value.columns
+    assert "Lap" in with_column(app, "Message").columns
 
 
 def test_practice_pace_is_over_the_session():
@@ -134,7 +139,7 @@ def test_sectors_that_add_up_to_the_fastest_lap_are_not_called_quicker():
 def test_a_race_without_representative_laps_has_no_empty_charts_or_tables():
     app = open_session(2021, "belgian-grand-prix", None, "pace")
 
-    assert not [table for table in app.dataframe if table.value.empty]
+    assert not [table for table in page_tables(app) if table.empty]
     messages = [info.value for info in app.info]
     assert "Sector times aren't available for this session." in messages
     assert "None of these drivers have enough representative laps to compare." in messages
@@ -161,7 +166,7 @@ def test_pace_and_strategy_claims_fit_the_race(year, race, tab, shown, hidden):
 def test_team_pace_leaves_out_teams_with_few_laps_near_the_pace():
     app = open_session(2025, "spanish-grand-prix", None, "pace")
 
-    teams = with_column(app, "Median lap").value["Team"].tolist()
+    teams = with_column(app, "Median lap")["Team"].tolist()
     assert teams == ["Red Bull Racing", "McLaren", "Ferrari", "Mercedes"]
 
 
@@ -299,7 +304,7 @@ def open_tab(name: str, *where) -> AppTest:
 def test_sectors_leave_out_deleted_laps():
     app = open_tab("sectors", 2024, 11, "Austrian Grand Prix", "Qualifying")
 
-    best = app.dataframe[1].value.set_index("Driver")
+    best = page_tables(app)[1].set_index("Driver")
     assert best.loc["PIA", "Fastest lap"] == "1:05.048"
 
 
@@ -416,5 +421,6 @@ def test_races_worth_watching_links_hide_the_result():
 
     app = AppTest.from_function(page, default_timeout=120).run()
     assert not app.exception
-    listed = next(block.value for block in app.markdown if "[Watch]" in block.value)
-    assert listed.count("[Watch]") == listed.count("&tab=replay&result=hidden)")
+    links = re.findall(r'href="([^"]+)"', "".join(block.proto.body for block in app.get("html")))
+    assert len(links) == 20
+    assert all(link.endswith("&amp;tab=replay&amp;result=hidden") for link in links)

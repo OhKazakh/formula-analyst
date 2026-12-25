@@ -6,10 +6,10 @@ import streamlit as st
 
 from src import championship, countdown, races, seasons
 from src.charts import FALLBACK_COLOR
-from views import data, hero, logos, recap, theme
+from views import data, hero, logos, recap, tables, theme
 from views.calendar_download import calendar_download
 from views.compare import compare_view
-from views.links import driver_href, requested, requested_int
+from views.links import driver_href, driver_links, requested, requested_int
 from views.rewrite_tab import rewrite_view
 from views.ruler import pick_round, pick_season, round_stops
 from views.state import (
@@ -381,53 +381,32 @@ def outlook_table(race: TitleRace, colors: dict[str, str]) -> pd.DataFrame:
     return pd.DataFrame(columns)
 
 
-# Pixel widths keep the whole table, explanation included, on a laptop screen;
-# the explanation gets whatever the other columns leave.
-TABLE_WIDTH = 980
-WIDTHS = {
-    "Pos": 40,
-    "Badge": 52,
-    "Driver": 144,
-    "Team": 116,
-    "Points": 56,
-    "Gap": 50,
-    "Wins": 48,
-    "Title": PILL_WIDTH + 8,
-    "Chance": 60,
-}
-
-
-def table_config(columns: list[str]) -> dict:
-    explanation = TABLE_WIDTH - sum(WIDTHS.get(column, 0) for column in columns)
+def table_config(table: pd.DataFrame) -> dict:
     return {
-        "Pos": st.column_config.NumberColumn(width=WIDTHS["Pos"]),
-        "Badge": st.column_config.ImageColumn("Badge", width=WIDTHS["Badge"]),
-        "Driver": st.column_config.TextColumn(width=WIDTHS["Driver"]),
-        "Team": st.column_config.TextColumn(width=WIDTHS["Team"]),
-        "Points": st.column_config.Column(width=WIDTHS["Points"]),
-        "Gap": st.column_config.Column(width=WIDTHS["Gap"]),
-        "Wins": st.column_config.Column(width=WIDTHS["Wins"]),
-        "Title": st.column_config.ImageColumn("Title", width=WIDTHS["Title"]),
+        "Badge": st.column_config.ImageColumn(
+            "Badge",
+        ),
+        "Points": st.column_config.ProgressColumn(
+            format="%g", max_value=float(table["Points"].max())
+        ),
+        "Title": st.column_config.ImageColumn(
+            "Title",
+        ),
         "Chance": st.column_config.TextColumn(
-            width=WIDTHS["Chance"],
             help="How often the title ends up here when the rest of the season is played out",
         ),
-        "What it takes": st.column_config.TextColumn(width=explanation),
     }
 
 
 def show_outlook(race: TitleRace, colors: dict[str, str], marked: pd.Series) -> None:
     table = outlook_table(race, colors)
-    st.dataframe(
-        # A styled table shows six decimals unless told otherwise; half points stay visible.
-        theme.favourite_rows(table, marked, None if race.teams else "Driver").format(
-            {"Points": "{:g}"}
-        ),
-        placeholder="–",
-        hide_index=True,
-        width="stretch",
-        height=35 * (len(table) + 1) + 3,
-        column_config=table_config(list(table.columns)),
+    tables.show(
+        theme.favourite_rows(table, marked, None if race.teams else "Driver"),
+        colors=[colors.get(team) or FALLBACK_COLOR for team in race.outlook["Team"]],
+        links=None
+        if race.teams
+        else driver_links(race.season.year, race.outlook["Driver"], race.outlook["Name"]),
+        column_config=table_config(table),
     )
     csv = championship.export_table(race.outlook, race.chances, race.key).to_csv(index=False)
     kind = "teams" if race.teams else "drivers"
@@ -688,4 +667,4 @@ def render() -> None:
             compare_view(season, after, bundle_version)
     if rewrite_tab.open:
         with rewrite_tab:
-            rewrite_view(season, after)
+            rewrite_view(season, after, colors)

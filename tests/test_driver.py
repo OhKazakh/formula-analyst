@@ -29,3 +29,20 @@ def test_totals_and_best_races_count_classified_grands_prix_only():
 
     assert driver.totals(results, "AAA", 3) == {"wins": 1, "podiums": 2}
     assert driver.best_races(results, "AAA", 3)["Round"].tolist() == [2, 1]
+
+
+def test_finishes_tell_a_retirement_from_a_round_sat_out():
+    results = pd.DataFrame(
+        {
+            "Round": [1, 1, 2, 3, 4],
+            "Session": ["Race", "Sprint", "Race", "Race", "Race"],
+            "Driver": ["AAA", "AAA", "AAA", "BBB", "AAA"],
+            "Position": [3, 1, 18, 1, 1],
+            "Classified": [True, True, False, True, True],
+        }
+    )
+
+    places = driver.finishes(results, "AAA", 3)
+
+    assert places.index.tolist() == [1, 2, 3]
+    assert places.fillna(-1).tolist() == [3, 0, -1]
