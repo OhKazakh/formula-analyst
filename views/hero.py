@@ -163,10 +163,16 @@ def track_map(
     return f'<div class="aside"><img class="track" src="{image}" alt="{html.escape(name)}"></div>'
 
 
-def place(label: str, name: str, note: str, color: str, team: str) -> str:
+def place(label: str, name: str, note: str, color: str, team: str, href: str = "") -> str:
+    shown = html.escape(name)
+    if href:
+        shown = (
+            f'<a href="{html.escape(href)}" target="_self" '
+            f'style="color:inherit;text-decoration:none">{shown}</a>'
+        )
     return (
         f'<div class="position">{html.escape(label)}</div>'
-        f'<div class="name">{html.escape(name)}</div>'
+        f'<div class="name">{shown}</div>'
         f'<div class="team"><img src="{logos.badge(team, color)}" alt="">{html.escape(note)}</div>'
     )
 

@@ -7,6 +7,7 @@ from src import championship, predictions, seasons
 from src.charts import Styles
 from views import data, logos, theme
 from views.links import requested_int
+from views.podium import guess_the_podium
 from views.state import (
     favourite,
     initial,
@@ -383,6 +384,7 @@ def render() -> None:
     else:
         weekend, name = upcoming
         forecast(weekend, bundle_version, f"How will the {name} go?")
+    guess_the_podium(bundle_version)
 
     years = sorted(table["Year"].unique().tolist(), reverse=True)
     bundled = data.bundled_seasons(bundle_version)

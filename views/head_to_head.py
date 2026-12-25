@@ -6,7 +6,7 @@ import streamlit as st
 from src import championship, head_to_head, seasons
 from src.charts import FALLBACK_COLOR, rgb
 from views import data, logos, theme
-from views.links import requested, requested_int
+from views.links import driver_href, requested, requested_int
 from views.ruler import pick_season
 from views.state import driver_code, favourite, initial, remembered_season
 from views.text import plural, surname
@@ -93,13 +93,18 @@ def scoreboard(
     names: tuple[str, str],
     teams: tuple[str, str],
     colors: tuple[str, str],
+    hrefs: tuple[str, str],
 ) -> str:
     tiles = [logos.tile(color) for color in side_colors(*colors)]
     sides = "".join(
         f'<div class="h2h-side" style="background:{fill};color:{ink}">'
-        f'<div class="name">{html.escape(name)}</div><div class="team">{html.escape(team)}</div>'
+        f'<div class="name"><a href="{html.escape(href)}" target="_self" '
+        f'style="color:inherit;text-decoration:none">{html.escape(name)}</a></div>'
+        f'<div class="team">{html.escape(team)}</div>'
         f'<div class="points">{points:g}</div><div class="team">points</div></div>'
-        for name, team, points, (fill, ink) in zip(names, teams, summary.points, tiles, strict=True)
+        for name, href, team, points, (fill, ink) in zip(
+            names, hrefs, teams, summary.points, tiles, strict=True
+        )
     )
     pace_label = "Race pace, quicker by"
     if summary.pace_races:
@@ -268,7 +273,8 @@ def render() -> None:
             season.driver_styles.get(code, {}).get("color", FALLBACK_COLOR)
             for code in (first, second)
         )
-        st.html(scoreboard(summary, pair, (teams[first], teams[second]), colors))
+        hrefs = (driver_href(year, first), driver_href(year, second))
+        st.html(scoreboard(summary, pair, (teams[first], teams[second]), colors, hrefs))
         note = (
             "Qualifying counts the Grands Prix both set a time in, and the gap "
             "is from the last part both reached. Finishes count only races both were classified "

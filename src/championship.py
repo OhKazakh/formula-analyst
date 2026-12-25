@@ -74,6 +74,25 @@ def standings(results: pd.DataFrame, after_round: int) -> pd.DataFrame:
     )
 
 
+def replay_frames(results: pd.DataFrame, schedule: pd.DataFrame, after_round: int) -> list[dict]:
+    """The standings after each round so far, for playing the title race back."""
+    names = schedule.set_index("Round")["EventName"]
+    frames = []
+    for number in sorted(int(r) for r in results["Round"].unique() if r <= after_round):
+        table = standings(results, number)
+        frames.append(
+            {
+                "round": number,
+                "event": str(names.get(number, f"Round {number}")),
+                "order": [
+                    [driver, float(points)]
+                    for driver, points in zip(table["Driver"], table["Points"], strict=True)
+                ],
+            }
+        )
+    return frames
+
+
 def team_standings(official: pd.DataFrame, after_round: int) -> pd.DataFrame:
     played = official[official["Round"] <= after_round]
     if played.empty:

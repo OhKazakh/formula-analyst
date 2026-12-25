@@ -8,7 +8,7 @@ from src import championship, countdown, races, seasons
 from src.charts import FALLBACK_COLOR
 from views import data, hero, logos, recap, theme
 from views.compare import compare_view
-from views.links import requested, requested_int
+from views.links import driver_href, requested, requested_int
 from views.ruler import pick_round, pick_season, round_stops
 from views.state import (
     favourite,
@@ -23,6 +23,7 @@ from views.state import (
 )
 from views.teammates import teammates_view
 from views.text import listing, surname
+from views.title_replay import season_replay
 
 PROGRESSION_DRIVERS = 6
 VIEWS = ["Drivers", "Teams", "Teammates", "Compare"]
@@ -464,6 +465,9 @@ def drivers_view(season: seasons.Season, after: int, colors: dict[str, str]) -> 
         "wins." + chances_note(race)
     )
 
+    st.header("Season replay")
+    season_replay(season, after, colors)
+
     st.header("Points progression")
     leaders = with_favourite(
         table["Driver"].head(PROGRESSION_DRIVERS).tolist(), table["Driver"].tolist()
@@ -588,6 +592,7 @@ def leader_header(season: seasons.Season, after: int, colors: dict[str, str]) ->
             row.Team if index == 0 else f"{row.Points:g} points",
             colors.get(row.Team, FALLBACK_COLOR),
             row.Team,
+            driver_href(season.year, row.Driver),
         )
         for index, row in enumerate(table.head(3).itertuples())
     ]
