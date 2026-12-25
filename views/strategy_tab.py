@@ -114,8 +114,8 @@ def rejoin_section(race: races.Race) -> None:
     st.caption(
         f"The ring is one lap at race pace ({lap_time:.1f} s), with the leader at the top and "
         f"every car clockwise by its gap at the line. The pit loss is the median time lost of "
-        f"{plural(result.stops, 'stop')} made {conditions}, so it assumes the others keep their "
-        "gaps while the stop happens."
+        f"{plural(result.stops, 'stop')} made {conditions}. Cars that pitted on the same lap "
+        "lose it too, and the rest are assumed to keep their gaps."
     )
 
 

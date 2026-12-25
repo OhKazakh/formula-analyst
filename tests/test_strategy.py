@@ -152,6 +152,29 @@ def test_rejoin_reports_where_a_real_stop_came_out():
     assert result.actual_position == 1
 
 
+def test_rejoin_does_not_count_the_slow_lap_into_the_pits_twice():
+    laps = race_with_stops()
+    stops = strategy.pit_stops(laps).assign(LostBeforeLine=11.0)
+
+    result = strategy.rejoin(laps, stops, "AAA", 10)
+
+    assert result.loss == pytest.approx(25.0)
+    assert result.gap_after - result.gap_before == pytest.approx(14.0)
+
+
+def test_rejoin_moves_the_cars_pitting_on_the_same_lap():
+    laps = race_with_stops()
+    stops = strategy.pit_stops(laps).assign(LostBeforeLine=0.0)
+    laps.loc[(laps["Driver"] == "BBB") & (laps["LapNumber"] == 5), "PitInTime"] = pd.Timedelta(
+        seconds=440
+    )
+
+    result = strategy.rejoin(laps, stops, "AAA", 5)
+
+    assert result.position_after == 1
+    assert result.behind == ("BBB", pytest.approx(1.0))
+
+
 def test_rejoin_needs_a_timed_lap_and_a_pit_loss():
     laps = race_with_stops()
     stops = strategy.pit_stops(laps)
@@ -182,3 +205,4 @@ def test_a_stop_while_the_whole_field_is_slow_is_costed_against_the_field():
     stops = strategy.pit_stops(laps)
 
     assert stops["TimeLost"].tolist() == pytest.approx([25.0, 25.0])
+    assert stops["LostBeforeLine"].tolist() == pytest.approx([11.0, 11.0])
