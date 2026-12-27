@@ -98,6 +98,19 @@ The settings were tuned with every part in place, on these same races, so this f
 2. **Its best stretch is the middle of the race.** Between 30% and 50% distance it beat the leader by 5 points on average in 2018-2024 and by 11 in 2025-2026. Knowing who still has to stop is what helps: pit stops are the most valuable part live. In the last fifth of the race, the leader is as good or better.
 3. **Williams lost more in qualifying than in the race in 2026.** Its cars were 1.08% slower than the median car in qualifying and 0.61% slower in clean race laps. Most slow cars close up in races. Allowing for that, Williams was still about 0.15% a lap better on Sunday than its qualifying suggested (±0.13%, over 23 races), or 0.13 s on a 90 s lap. It rarely became places: its average pace rank was 15.6 in qualifying and 15.5 in the race. Pit lane time wasn't the problem, with a median 0.04 s quicker than the field's. This was looked up after scoring, one team out of eleven, so treat it as a lead to check.
 
+## Second search, 27 December 2026
+
+A second night took the search from 485 to 754 tries, with wider limits for four settings that had been sitting near the edge. Old and new settings were compared on the 128 races of 2019-2024, each season with settings picked on earlier seasons.
+
+| 2019-2024 | First search | Second search | Change |
+|---|---|---|---|
+| Log loss before the start | 1.293 | 1.282 | -0.011 ±0.011 |
+| Log loss live | 0.804 | 0.801 | -0.003 ±0.006 |
+| Winners picked before the start | 54.7% | 54.7% | none |
+| Winners picked live | 72.5% | 72.7% | +0.2 points |
+
+The gain is too small to matter, and slightly generous because the search chose its tries on these same seasons. 2025-2026 was not scored again: it has already been used once. Everything else on this page is from the first search.
+
 ## Failures and limits
 
 - Target A was missed, and seven calls are too few to say what the true rate is.
