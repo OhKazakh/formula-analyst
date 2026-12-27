@@ -28,7 +28,7 @@ OUT = Path("cache/sim")
 LOCK = OUT / "lock.json"
 FINAL = OUT / "final.json"
 LAST_TUNING_YEAR = 2024
-CORES = 6
+CORES = 3
 SHARES = np.arange(5, 100, 5) / 100
 SEARCH_SHARES = (0.1, 0.25, 0.4, 0.55, 0.7, 0.85)
 TARGET = 0.78  # aim above 75%, since the choice itself flatters the tuning years
@@ -37,15 +37,15 @@ LEAST_CALLS = 20
 RANGES = {
     "pace_scale": (0.5, 1.8),
     "pace_sd": (0.3, 1.6),
-    "team_share": (0.0, 0.9),
+    "team_share": (0.0, 1.0),
     "wet_sd": (1.0, 3.5),
     "lap_noise": (0.1, 0.8),
     "grid_gap": (0.1, 0.7),
-    "start_sd": (0.2, 2.0),
+    "start_sd": (0.05, 2.0),
     "pass_need": (0.2, 2.0),
-    "pass_width": (0.1, 0.8),
+    "pass_width": (0.02, 0.8),
     "pass_circuit": (0.0, 1.0),
-    "follow": (0.3, 1.5),
+    "follow": (0.3, 3.0),
     "clean_air": (0.0, 0.5),
     "wear": (0.3, 1.5),
     "compound_step": (0.0, 0.6),
