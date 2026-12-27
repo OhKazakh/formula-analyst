@@ -1,6 +1,8 @@
 import pandas as pd
+import pytest
+import requests
 
-from src import openf1
+from src import openf1, races
 
 START = pd.Timestamp("2026-10-11 12:00:00")
 
@@ -172,3 +174,43 @@ def test_a_stint_without_a_tyre_yet_has_no_compound():
     )
 
     assert openf1._stint_columns(laps, stints)["Compound"].isna().all()
+
+
+class Reply:
+    status_code = 200
+    headers: dict = {}
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return [{"a": 1}]
+
+
+@pytest.fixture
+def no_sleep(monkeypatch):
+    monkeypatch.setattr(openf1.time, "sleep", lambda _: None)
+
+
+def test_fetch_retries_after_a_dropped_connection(monkeypatch, no_sleep):
+    answers = iter([requests.ConnectionError(), requests.Timeout(), Reply()])
+
+    def get(*args, **kwargs):
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(openf1.requests, "get", get)
+
+    assert openf1.fetch("laps").to_dict("records") == [{"a": 1}]
+
+
+def test_fetch_gives_up_when_the_network_stays_down(monkeypatch, no_sleep):
+    def get(*args, **kwargs):
+        raise requests.ConnectionError()
+
+    monkeypatch.setattr(openf1.requests, "get", get)
+
+    with pytest.raises(races.RaceDataUnavailable):
+        openf1.fetch("laps")

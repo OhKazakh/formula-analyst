@@ -42,7 +42,11 @@ REINSTATED_TIME = re.compile(QUOTED_TIME + ".*REINSTATED")
 def fetch(path: str, **params) -> pd.DataFrame:
     for attempt in range(RETRIES):
         time.sleep(PAUSE)
-        response = requests.get(f"{API}/{path}", params=params, timeout=60)
+        try:
+            response = requests.get(f"{API}/{path}", params=params, timeout=60)
+        except (requests.ConnectionError, requests.Timeout):
+            time.sleep(5 * 2**attempt)
+            continue
         if response.status_code == 404:
             return pd.DataFrame()
         if response.status_code == 429 or response.status_code >= 500:
