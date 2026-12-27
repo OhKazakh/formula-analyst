@@ -72,6 +72,10 @@ STYLE = (
 @media (max-width: 640px) {
   .table-scroll :is(th button, td) { padding-left: 8px; padding-right: 8px; }
   .table-scroll td.name { white-space: normal; }
+  .table-scroll, .table-scroll td.pin { background: light-dark(#FFFFFF, #15151E); }
+  /* A pixel past the edge, or scrolled text shows beside it. */
+  .table-scroll :is(td.pin, th:has(.pin)) { position: sticky; left: -1px; }
+  .table-scroll th:has(.pin) { z-index: 2; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .table-scroll table:not(.still) tbody tr { animation: row-in 0.35s ease-out backwards; }
@@ -185,6 +189,10 @@ def markup(
         {name: cell_class(name, frame[name], configs[name]) for name in frame.columns},
         index=frame.index,
     )
+    # What names the race stays in view while a phone scrolls the rest.
+    pinned = next((name for name in ("Year", "Grand Prix") if name in frame), None)
+    if pinned:
+        classes[pinned] += " pin"
     for name in frame.columns:
         named = links if links and name in ("Driver", "Teammate") else {}
         styler.format(cell_writer(configs[name], placeholder, named), subset=[name])
@@ -196,8 +204,9 @@ def markup(
         tip = f' title="{html.escape(tip)}"' if tip else ""
         if not label:
             tip = f' aria-label="{html.escape(str(name))}"'
-        number = ' class="number"' if classes[name].eq("number").any() else ""
-        heads.append(f"<button{tip}><span{number}>{html.escape(label)}</span></button>")
+        kinds = [k for k in ("number", "pin") if classes[name].str.contains(k).any()]
+        kind = f' class="{" ".join(kinds)}"' if kinds else ""
+        heads.append(f"<button{tip}><span{kind}>{html.escape(label)}</span></button>")
     styler.set_td_classes(classes).hide(axis="index")
     styler.format_index(dict(zip(frame.columns, heads, strict=True)).get, axis=1)
     styler.set_table_attributes(f'class="{"wide" if wide else ""}"')
