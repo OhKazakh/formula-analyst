@@ -67,6 +67,32 @@ class Params:
     live_half_life: float = 15.0
 
 
+# The average of the ten best of 754 tries on 2018-2024 (`scripts/backtest_sim.py`).
+TUNED = Params(
+    pace_scale=1.175,
+    pace_sd=0.717,
+    team_share=0.899,
+    wet_sd=2.425,
+    lap_noise=0.438,
+    grid_gap=0.603,
+    start_sd=0.315,
+    pass_need=1.014,
+    pass_width=0.077,
+    pass_circuit=0.42,
+    follow=1.563,
+    clean_air=0.348,
+    wear=0.971,
+    compound_step=0.515,
+    stint_sd=0.26,
+    sc_stop=0.98,
+    sc_rate=1.1,
+    out_rate=1.125,
+    live_laps=12.222,
+    live_sd=0.751,
+    live_half_life=32.863,
+)
+SITE_RUNS = 2000
+
 PARTS = {
     "tyre wear": {"wear": 0.0, "compound_step": 0.0},
     "pit stops": {"_pits": False},
@@ -157,8 +183,8 @@ def snapshot(laps: pd.DataFrame, drivers: list[str], lap: int, year: int) -> dic
         compound[i] = codes[seen.index[seen["Driver"] == driver][-1]]
         stops[i] = max(int(stopped.get(driver, 1)) - 1, 0)
         two[i] = kinds[driver] > 1
-        if pd.notna(row["PitInTime"]) and not behind:
-            # Known to be in the pit lane at the line; the new tyres aren't known yet.
+        if pd.notna(row["PitInTime"]) and behind <= 1:
+            # Last seen going into the pits; the new tyres and the time lost aren't known yet.
             stops[i], age[i], two[i] = stops[i] + 1, 1, True
             clock[i] += 1000.0  # marks the stop for `start_state`, which knows the pit loss
     return {
@@ -686,3 +712,77 @@ def _bunch(clock: np.ndarray, which: np.ndarray, follow: float, base: float) -> 
 
 def weekends(root: Path = races.DATA_DIR) -> tuple[pd.DataFrame, pd.DataFrame]:
     return races.saved_races(root), predictions.feature_table(root)
+
+
+def lap_chances(race: dict) -> pd.DataFrame:
+    """Every driver's chance to win before the start (lap 0) and after each lap but the last.
+
+    Lap 1 is left out: as the leader finishes it, no other car has been timed yet.
+    """
+    seed = race["year"] * 100 + race["round"]
+    frames = []
+    for lap, state in enumerate([None, *race["live"]]):
+        if lap == 1:
+            continue
+        chances = simulate(race["before"], race["ctx"], TUNED, state, SITE_RUNS, seed)
+        frames.append(
+            pd.DataFrame({"Lap": lap, "Driver": race["before"]["drivers"], "Chance": chances})
+        )
+    table = pd.concat(frames, ignore_index=True)
+    return table.assign(Year=race["year"], Round=race["round"])[predictions.CHANCE_COLUMNS]
+
+
+def build(root: Path = races.DATA_DIR) -> Path:
+    """Add the races without saved chances, and redo the latest, whose data can be corrected.
+
+    shortcut: an older race downloaded again by hand keeps its chances; delete the file to redo all.
+    """
+    saved, table = weekends(root)
+    scored = predictions.all_race_results(root).dropna(subset=["Position"])
+    scored = set(zip(scored["Year"], scored["Round"], strict=True))
+    old = predictions.load_win_chances(root)
+    done = set(zip(old["Year"], old["Round"], strict=True))
+    tyres = None
+    earlier, new = [], []
+    rows = [
+        row
+        for _, row in saved.sort_values(["Year", "Round"]).iterrows()
+        if (row["Year"], row["Round"]) in scored
+        # Its download can fail on its own; the race is added once it arrives.
+        and (row["Path"] / "qualifying" / "laps.parquet").exists()
+    ]
+    for row in rows:
+        year, number = row["Year"], row["Round"]
+        weekend = table[(table["Year"] == year) & (table["Round"] == number)]
+        race = extract(row, weekend, root)
+        wanted = (year, number) not in done or row is rows[-1]
+        wear = flat_wear()
+        if wanted:
+            if tyres is None:
+                bundled = model.bundled_races(root)
+                order = dict(
+                    zip(bundled["Race"], bundled["Year"] * 100 + bundled["Round"], strict=True)
+                )
+                tyres = model.training_table(bundled)
+                tyre_order = tyres["Race"].map(order)
+            wear = wear_table(tyres[tyre_order < year * 100 + number], year, race["location"])
+        race["ctx"] = context(earlier, race, wear)
+        race["x"] = race["ctx"]["x"]
+        earlier.append(race)
+        if wanted:
+            new.append(lap_chances(race))
+    path = predictions.win_chances_path(root)
+    if new:
+        fresh = pd.concat(new, ignore_index=True)
+        redone = pd.MultiIndex.from_frame(fresh[["Year", "Round"]]).unique()
+        kept = old[~pd.MultiIndex.from_frame(old[["Year", "Round"]]).isin(redone)]
+        whole = pd.concat([kept, fresh], ignore_index=True) if len(kept) else fresh
+        path.parent.mkdir(parents=True, exist_ok=True)
+        whole.sort_values(["Year", "Round", "Lap"], kind="stable").astype(
+            {"Chance": "float32"}
+        ).to_parquet(path, index=False)
+    return path
+
+
+if __name__ == "__main__":
+    print(build())

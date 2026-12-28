@@ -3,7 +3,7 @@ import streamlit as st
 
 from src import analysis, championship, conditions, races, seasons
 from views import logos, tables, theme
-from views.data import show
+from views.data import bundle_version, show, win_chances
 from views.links import driver_links
 from views.state import favourite, race_key, with_favourite
 from views.text import lap_ranges, listing, plural
@@ -86,6 +86,40 @@ def gaps_section(race: races.Race, highlight: list[str]) -> None:
     show(analysis.gap_figure(gaps, race.drivers, race.driver_styles, highlight, neutralised))
     if any(neutralised.values()):
         st.caption("Shaded laps ran behind the safety car (SC) or the virtual safety car (VSC).")
+
+
+def win_chance_text(chances: pd.DataFrame, winner: str) -> str:
+    start = chances[chances["Lap"] == 0].set_index("Driver")["Chance"]
+    favourite = start.idxmax()
+    text = f"Before the start, **{favourite}** was the favourite at {start.max():.0%}."
+    own = chances[chances["Driver"] == winner].reset_index(drop=True)
+    if own.empty:
+        return text
+    low = own.loc[own["Chance"].idxmin()]
+    when = f"after lap {low['Lap']:.0f}" if low["Lap"] else "before the start"
+    chance = "under 1%" if low["Chance"] < 0.01 else f"{low['Chance']:.0%}"
+    return f"{text} The winner, **{winner}**, was at {chance} at the lowest point, {when}."
+
+
+def win_chance_section(race: races.Race, season: seasons.Season | None) -> None:
+    chances = win_chances(bundle_version())
+    chances = chances[(chances["Year"] == race.year) & (chances["Round"] == race.round_number)]
+    if chances.empty or season is None:
+        return
+    results = season.results
+    result = results[(results["Round"] == race.round_number) & (results["Session"] == races.RACE)]
+    winner = result.loc[result["Position"] == 1, "Driver"].iloc[0]
+    st.header("Who looked like winning?")
+    st.markdown(win_chance_text(chances, winner))
+    best = chances.groupby("Driver")["Chance"].max().sort_values(ascending=False)
+    shown = [driver for driver in best.index if best[driver] >= 0.1 or driver == winner]
+    neutralised = analysis.neutralised_laps(race.laps)
+    show(analysis.win_chance_figure(chances, shown, race.driver_styles, neutralised))
+    st.caption(
+        "An estimate: a simulator plays out the rest of the race 2,000 times after each lap, "
+        "using only what was known by then. Before the start it picked 27 of the 47 winners of "
+        "2025-2026, fewer than pole position's 31. Drivers who never reached 10% are left out."
+    )
 
 
 def move_text(moved: float) -> str:
@@ -350,6 +384,7 @@ def overview_tab(
     highlight = running_order(race, summary)
     gaps_section(race, highlight)
     if race.session == races.RACE:
+        win_chance_section(race, season)
         with st.expander("Championship after this race", icon=":material/trophy:"):
             championship_section(race, season)
     with st.expander("Weather", icon=":material/partly_cloudy_day:"):

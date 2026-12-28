@@ -8,7 +8,7 @@ import fastf1
 import pandas as pd
 from fastf1.exceptions import ErgastError, RateLimitExceededError
 
-from src import ideal_lap, model, openf1, race_model, races, seasons
+from src import ideal_lap, model, openf1, predictions, race_model, race_sim, races, seasons
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -192,6 +192,11 @@ def main(argv: list[str] | None = None) -> int:
     if added:
         path = ideal_lap.build()
         print(f"saved  {path.relative_to(races.ROOT)} computer lap tuning", flush=True)
+    # Last, as it is the slowest. The first file takes too long for the scheduled job, so that one
+    # is made by hand with `python -m src.race_sim`.
+    if (added or rescored) and predictions.win_chances_path().exists():
+        path = race_sim.build()
+        print(f"saved  {path.relative_to(races.ROOT)} win chances", flush=True)
     return 1 if failures else 0
 
 

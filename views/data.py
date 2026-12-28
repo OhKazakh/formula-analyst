@@ -103,6 +103,11 @@ def race_predictions(bundle_version: str) -> pd.DataFrame:
 
 
 @st.cache_data(show_spinner=False)
+def win_chances(bundle_version: str) -> pd.DataFrame:
+    return predictions.load_win_chances()
+
+
+@st.cache_data(show_spinner=False)
 def prediction_metrics(bundle_version: str) -> dict:
     return predictions.load_metrics()
 

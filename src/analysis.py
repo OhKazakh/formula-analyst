@@ -724,16 +724,8 @@ def neutralised_laps(laps: pd.DataFrame) -> dict[str, list[int]]:
     return {"SC": [int(lap) for lap in safety_car], "VSC": [int(lap) for lap in virtual]}
 
 
-def gap_figure(
-    gaps: pd.DataFrame,
-    drivers: list[str],
-    styles: Styles,
-    highlight: list[str] | None = None,
-    neutralised: dict[str, list[int]] | None = None,
-) -> go.Figure:
-    highlighted = set(highlight or [])
-    figure = go.Figure()
-    for label, laps in (neutralised or {}).items():
+def shade_neutralised(figure: go.Figure, neutralised: dict[str, list[int]]) -> None:
+    for label, laps in neutralised.items():
         for lap in laps:
             figure.add_vrect(
                 x0=lap - 0.5, x1=lap + 0.5, fillcolor=NEUTRAL, line_width=0, layer="below"
@@ -749,6 +741,40 @@ def gap_figure(
                 font={"size": 10},
                 opacity=LABEL_OPACITY,
             )
+
+
+def win_chance_figure(
+    chances: pd.DataFrame, drivers: list[str], styles: Styles, neutralised: dict[str, list[int]]
+) -> go.Figure:
+    figure = go.Figure()
+    shade_neutralised(figure, neutralised)
+    for driver in drivers:
+        rows = chances[chances["Driver"] == driver]
+        add_line(
+            figure,
+            line_style(styles, driver, width=2.5),
+            x=rows["Lap"],
+            y=rows["Chance"] * 100,
+            name=driver,
+            mode="lines",
+            showlegend=True,
+            hovertemplate=f"<b>{driver}</b> · lap %{{x}} · %{{y:.0f}}%<extra></extra>",
+        )
+    figure.update_yaxes(title="Chance to win", range=[0, 101], ticksuffix="%")
+    figure.update_xaxes(title="Lap (0 is before the start)")
+    return finish(figure, 400)
+
+
+def gap_figure(
+    gaps: pd.DataFrame,
+    drivers: list[str],
+    styles: Styles,
+    highlight: list[str] | None = None,
+    neutralised: dict[str, list[int]] | None = None,
+) -> go.Figure:
+    highlighted = set(highlight or [])
+    figure = go.Figure()
+    shade_neutralised(figure, neutralised or {})
     for driver in sorted(drivers, key=lambda driver: not highlighted or driver in highlighted):
         driver_gaps = gaps[gaps["Driver"] == driver]
         if driver_gaps.empty:

@@ -424,3 +424,17 @@ def test_races_worth_watching_links_hide_the_result():
     links = re.findall(r'href="([^"]+)"', "".join(block.proto.body for block in app.get("html")))
     assert len(links) == 20
     assert all(link.endswith("&amp;tab=replay&amp;result=hidden") for link in links)
+
+
+def test_win_chances_name_the_favourite_and_the_winners_lowest_point(monkeypatch):
+    chances = pd.DataFrame(
+        [(0, "NOR", 0.6), (0, "LEC", 0.2), (1, "NOR", 0.9), (1, "LEC", 0.004)],
+        columns=["Lap", "Driver", "Chance"],
+    ).assign(Year=2024, Round=16)
+    monkeypatch.setattr(overview_tab, "win_chances", lambda version: chances)
+    app = open_session(2024, "italian-grand-prix", None, "overview")
+
+    assert (
+        "Before the start, **NOR** was the favourite at 60%. "
+        "The winner, **LEC**, was at under 1% at the lowest point, after lap 1."
+    ) in [text.value for text in app.markdown]
