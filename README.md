@@ -6,6 +6,8 @@ A race analysis dashboard built on [FastF1](https://github.com/theOehrly/Fast-F1
 
 To ask strategy questions from Claude or another MCP client, use [formula-analyst-mcp](https://github.com/OhKazakh/formula-analyst-mcp).
 
+To see predictions, title chances and strategy checks in Raycast, install the [Formula Analyst extension](https://www.raycast.com/ohkazakh/formula-analyst).
+
 ![Race replay of the 2024 Italian Grand Prix](docs/replay.gif)
 
 ## Features
