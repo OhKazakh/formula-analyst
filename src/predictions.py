@@ -13,6 +13,7 @@ FORM_RACES = 5
 FEATURES = ["QualiPosition", "QualiGap", "LongRun", "Form", "TeamForm"]
 TABLE_COLUMNS = ["Year", "Round", "Driver", "Team", *FEATURES, "Position"]
 PREDICTION_COLUMNS = ["Year", "Round", "Driver", "Team", "QualiPosition", "Predicted", "Position"]
+CHANCE_COLUMNS = ["Year", "Round", "Lap", "Driver", "Chance"]
 RECORD_COLUMNS = [
     "Round",
     "Picked",
@@ -183,6 +184,15 @@ def load_predictions(root: Path = races.DATA_DIR) -> pd.DataFrame:
     absent = pd.MultiIndex.from_frame(results.loc[non_starters(results), key])
     missed = pd.MultiIndex.from_frame(table[key]).isin(absent)
     return table.assign(Position=table["Position"].mask(missed))
+
+
+def win_chances_path(root: Path = races.DATA_DIR) -> Path:
+    return model_dir(root) / "win-chances.parquet"
+
+
+def load_win_chances(root: Path = races.DATA_DIR) -> pd.DataFrame:
+    """The race simulator's chances before the start (lap 0) and after each lap."""
+    return races.read_optional(win_chances_path(root), CHANCE_COLUMNS)
 
 
 def load_metrics(root: Path = races.DATA_DIR) -> dict:

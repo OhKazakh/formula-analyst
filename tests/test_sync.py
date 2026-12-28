@@ -2,7 +2,7 @@ import fastf1
 import pandas as pd
 import pytest
 
-from src import ideal_lap, model, race_model, races, seasons, sync
+from src import ideal_lap, model, race_model, race_sim, races, seasons, sync
 
 WEEKEND = ["Practice 1", "Practice 2", "Practice 3", "Qualifying", races.RACE]
 # Hours from now: practice and qualifying are done, the race starts in two hours.
@@ -61,10 +61,11 @@ def test_predictions_are_retrained_when_only_the_results_change(
     monkeypatch.setattr(sync, "sync_races", lambda *args: 0)
     monkeypatch.setattr(race_model, "build", lambda: built.append("race") or races.DATA_DIR)
     monkeypatch.setattr(ideal_lap, "build", lambda: built.append("lap") or races.DATA_DIR)
+    monkeypatch.setattr(race_sim, "build", lambda: built.append("chances") or races.DATA_DIR)
 
     assert sync.main(["2026"]) == 0
 
-    assert built == (["race"] if rebuilds else [])
+    assert built == (["race", "chances"] if rebuilds else [])
 
 
 def test_a_refresh_keeps_the_saved_session_when_the_download_is_thinner(monkeypatch):
@@ -116,7 +117,7 @@ def test_refresh_downloads_only_the_latest_saved_weekend(monkeypatch, events_sav
     season = seasons.Season(2026, pd.DataFrame(), pd.DataFrame({"Team": []}))
     monkeypatch.setattr(seasons, "fetch_season", lambda year, previous: season)
     monkeypatch.setattr(seasons, "save_season", lambda new: races.DATA_DIR)
-    for module in (model, race_model, ideal_lap):
+    for module in (model, race_model, ideal_lap, race_sim):
         monkeypatch.setattr(module, "build", lambda: races.DATA_DIR)
 
     assert sync.main(["2026", "--refresh"]) == 0

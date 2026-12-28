@@ -113,3 +113,33 @@ def test_a_faster_car_wins_more_and_the_leader_late_on_usually_holds(real_and_sp
     assert chances.sum() == pytest.approx(1)
     last = real["live"][-1]
     assert race_sim.simulate(real["before"], ctx, Params(), last)[last["leader"]] > 0.8
+
+
+def test_lap_chances_cover_the_start_and_every_lap_but_the_last(real_and_spoiled, monkeypatch):
+    real = real_and_spoiled[0]
+    monkeypatch.setattr(race_sim, "SITE_RUNS", 20)
+    race = real | {"ctx": race_sim.context([], real, race_sim.flat_wear())}
+    table = race_sim.lap_chances(race)
+    assert table["Lap"].unique().tolist() == [0, *range(2, len(real["live"]) + 1)]
+    assert table.groupby("Lap")["Chance"].sum().to_numpy() == pytest.approx(1)
+
+
+def test_a_car_still_on_its_out_lap_has_made_its_stop():
+    laps = pd.DataFrame(
+        {
+            "Driver": ["AAA"] * 4 + ["BBB"] * 3,
+            "LapNumber": [1.0, 2, 3, 4, 1, 2, 3],
+            "Time": pd.to_timedelta([90, 180, 270, 360, 89, 179, 269], unit="s"),
+            "LapTimeSeconds": 90.0,
+            "PitInTime": pd.to_timedelta([None] * 6 + [268], unit="s"),
+            "PitOutTime": pd.NaT,
+            "Compound": "MEDIUM",
+            "TyreLife": [1.0, 2, 3, 4, 1, 2, 3],
+            "Stint": 1.0,
+            "TrackStatus": "1",
+            "IsAccurate": True,
+        }
+    )
+    state = race_sim.snapshot(laps, ["AAA", "BBB"], 4, 2024)
+    assert (state["stops"][1], state["age"][1]) == (1, 1)
+    assert state["clock"][1] > 900

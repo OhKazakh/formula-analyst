@@ -1,6 +1,6 @@
 # Race simulator backtest
 
-A lap-by-lap Monte Carlo simulator, tuned on 2018-2024 and scored once on the 47 races of 2025-2026. It is an experiment and isn't in the app.
+A lap-by-lap Monte Carlo simulator, tuned on 2018-2024 and scored once on the 47 races of 2025-2026. Every race's overview in the app draws its win chances, with the settings from the second search below.
 
 ## Result
 
@@ -110,6 +110,10 @@ A second night took the search from 485 to 754 tries, with wider limits for four
 | Winners picked live | 72.5% | 72.7% | +0.2 points |
 
 The gain is too small to matter, and slightly generous because the search chose its tries on these same seasons. 2025-2026 was not scored again: it has already been used once. Everything else on this page is from the first search.
+
+With these settings, played 2,000 times a lap for the app, the simulator picks 27 of the 47 winners of 2025-2026 before the start, against 31 for pole, and 37 from 75% of race distance. Those races had already been used to score the first search, so this isn't an untouched test. The first one will be 2027.
+
+Drawing the chances showed two flaws in what the simulator was told. As the leader finishes lap 1 no other car has been timed, so everyone else counted as retired; the app starts its live chances at lap 2. And a car on its out lap still counted as being on its old tyres with a stop to make, which is fixed. The fix changed the live log loss over all 195 races from 0.796 to 0.795, leaving lap 1 out. The tables on this page are from before it.
 
 ## Failures and limits
 
