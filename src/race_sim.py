@@ -9,6 +9,7 @@ Three layers, each allowed to see less than the last:
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -65,6 +66,7 @@ class Params:
     live_laps: float = 6.0  # independent laps that all of a car's laps so far are worth at most
     live_sd: float = 0.45  # scatter of one such lap, %
     live_half_life: float = 15.0
+    cliff: float = 0.0  # seconds a lap lost for every lap a tyre is run past its life
 
 
 # The average of the ten best of 754 tries on 2018-2024 (`scripts/backtest_sim.py`).
@@ -92,6 +94,13 @@ TUNED = Params(
     live_half_life=32.863,
 )
 SITE_RUNS = 2000
+# For choosing tyres. The win chances barely depend on tyre wear, so their search left softs far too
+# good: one set could do 46 laps. These two make the quickest strategies match what teams really ran
+# in the dry races of 2019 to October 2023 (`scripts/fit_cliff.py`).
+STRATEGY = replace(TUNED, cliff=0.3, compound_step=0.1)
+
+STAY = -1
+SETS = np.array([3, 3, 2])  # most sets of softs, mediums and hards one car may race on
 
 PARTS = {
     "tyre wear": {"wear": 0.0, "compound_step": 0.0},
@@ -536,6 +545,45 @@ def live_pace(ctx: dict, state: dict, prior: np.ndarray, sd: float, params: Para
     return (prior / sd**2 + mean * laps / params.live_sd**2) / precision, np.sqrt(1 / precision)
 
 
+@dataclass(frozen=True)
+class View:
+    """What a pit wall can see late on a lap: the last timing, everyone's tyres and the flags.
+
+    Arrays are cars x runs, copies of the simulator's own. Nothing it draws in secret is here:
+    true pace, how long tyres will last, how long a safety car stays out.
+    """
+
+    lap: int
+    total: int
+    clock: np.ndarray  # seconds, as the cars last crossed the line; infinite once retired
+    kind: np.ndarray
+    age: np.ndarray
+    stopped: np.ndarray
+    neutral: np.ndarray
+    used: np.ndarray  # sets of each compound our car has used, compounds x runs
+
+
+@dataclass(frozen=True)
+class Entry:
+    """The one car whose stops are decided from outside. No `decide` leaves it to the rules."""
+
+    driver: int
+    start: int  # the compound it starts on
+    decide: Callable[[View], np.ndarray] | None = None  # per run: STAY or a compound to fit
+
+
+def legal(choice: np.ndarray, view: View, driver: int) -> np.ndarray:
+    """The choice, held to the rules: sets run out, and a dry race takes two dry compounds."""
+    runs = np.arange(len(choice))
+    left = view.total - view.lap  # laps the new tyres would do
+    choice = np.where(view.used[choice, runs] >= SETS[choice], STAY, choice) if left else STAY
+    choice = np.broadcast_to(choice, runs.shape)
+    now = view.kind[driver]
+    one = (view.used > 0).sum(axis=0) == 1
+    last_call = one & (left == 1) & ((choice == STAY) | (choice == now))
+    return np.where(last_call, np.where(now == MEDIUM, HARD, MEDIUM), choice)
+
+
 def simulate(
     before: dict,
     ctx: dict,
@@ -546,6 +594,28 @@ def simulate(
     without: dict | None = None,
 ) -> np.ndarray:
     """Each driver's share of `runs` played-out races won, from the grid or from a live `state`."""
+    clock = play(before, ctx, params, state, runs, seed, without)
+    return np.bincount(clock.argmin(axis=0), minlength=len(clock)).astype(float) / runs
+
+
+def places(clock: np.ndarray, driver: int) -> np.ndarray:
+    """Where a car finished in each run. Retired, it is placed right behind those still going."""
+    return 1 + (clock < clock[driver]).sum(axis=0)
+
+
+def play(
+    before: dict,
+    ctx: dict,
+    params: Params,
+    state: dict | None = None,
+    runs: int = 1000,
+    seed: int = 0,
+    without: dict | None = None,
+    entry: Entry | None = None,
+) -> np.ndarray:
+    """Every car's clock at the flag, cars x runs, infinite for a car that retired."""
+    if entry and (state is not None or before["wet"]):
+        raise ValueError("Outside decisions need a dry race, from its start.")
     without = without or {}
     params = replace(params, **{k: v for k, v in without.items() if not k.startswith("_")})
     pits, traffic = without.get("_pits", True), without.get("_traffic", True)
@@ -586,6 +656,8 @@ def simulate(
         kind[rng.random((n, runs)) < 0.35] = SOFT
         if wet:
             kind[:] = WET
+        if entry:
+            kind[entry.driver] = entry.start
         age = np.ones((n, runs), dtype=int)
         two = np.zeros((n, runs), dtype=bool)
         crash = rng.random(runs) < min(4 * ctx["sc"] * params.sc_rate, 0.6)
@@ -613,6 +685,9 @@ def simulate(
     if not wet:
         two = two | (kind == WET)
     need = params.pass_need - params.pass_circuit * ctx["passing"]
+    if entry:
+        used = np.zeros((3, runs), dtype=int)
+        used[entry.start] = 1
 
     while lap < total:
         lap += 1
@@ -629,6 +704,8 @@ def simulate(
         behind_car = (neutral == SC) | (neutral == RED)
 
         natural = pace * base / 100 + wear[kind, np.minimum(age, MAX_AGE - 1)] + step[kind]
+        if params.cliff:
+            natural += params.cliff * np.maximum(age - life[(kind, *everyone)], 0)
         natural[clock.argmin(axis=0), np.arange(runs)] -= params.clean_air * base / 100
         lap_time = natural + rng.standard_normal((n, runs)) * params.lap_noise * base / 100
         lap_time = np.where(slow, 0.0, lap_time)
@@ -642,6 +719,11 @@ def simulate(
             wants = (~two | (remaining + age > 1.15 * limit)) & (remaining > 3) & (age > 4)
             stop |= wants & slow & (rng.random((n, runs)) < params.sc_stop)
             stop &= alive
+            if entry and entry.decide:
+                seen = (clock, kind, age, two, neutral, used)
+                view = View(lap, total, *(values.copy() for values in seen))
+                choice = legal(entry.decide(view), view, entry.driver)
+                stop[entry.driver] = (choice != STAY) & alive[entry.driver]
             cost = np.where(behind_car, ctx["loss_sc"], ctx["loss"])
             cost = np.where(neutral == VSC, 0.65 * ctx["loss"], cost)
             cost = np.where(neutral == RED, 0.0, cost)
@@ -650,6 +732,9 @@ def simulate(
             fresh = np.where((fresh == kind) & ~two, np.where(kind == HARD, MEDIUM, HARD), fresh)
             if wet:
                 fresh = np.where(kind == WET, WET, fresh)
+            if entry and entry.decide:
+                fresh[entry.driver] = np.where(choice != STAY, choice, fresh[entry.driver])
+                used[choice, np.arange(runs)] += stop[entry.driver]
             kind = np.where(stop, fresh, kind)
             two |= stop
         age = np.where(stop, 1, age + 1)
@@ -664,8 +749,7 @@ def simulate(
         clock = moved
         left_neutral -= slow
         neutral[left_neutral <= 0] = GREEN
-    wins = np.bincount(clock.argmin(axis=0), minlength=n).astype(float)
-    return wins / runs
+    return clock
 
 
 def _resolve(clock, moved, natural, free, need, base, params, rng, slow) -> np.ndarray:

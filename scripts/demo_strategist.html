@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI race strategist: Formula Analyst</title>
+<style>
+@font-face { font-family: "Archivo"; src: url("data:font/woff;base64,__FONT__") format("woff"); font-weight: 400 700; }
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0 auto; max-width: 72rem; padding: 0 clamp(1rem, 4vw, 3rem) 3rem; background: #15151e; color: #f7f4f1; font: 400 1.0625rem/1.5 "Archivo", system-ui, sans-serif; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+header { padding: 1.5rem 0 0; font-weight: 700; }
+h1 { margin: 1.5rem 0 1.5rem; font-size: clamp(1.75rem, 4vw, 2.75rem); line-height: 1.1; text-wrap: balance; }
+h2 { margin: 2.5rem 0 0.75rem; font-size: 1.35rem; }
+p { max-width: 68ch; }
+.muted { color: #c2c0c6; }
+.pick { display: flex; flex-wrap: wrap; gap: 1rem; }
+.pick label { display: grid; gap: 0.35rem; flex: 1 1 14rem; font-weight: 600; }
+select { width: 100%; min-height: 2.9rem; padding: 0 0.8rem; border: 1px solid #8a8a90; border-radius: 0.6rem; background: #1c1c25; color: inherit; font: inherit; font-weight: 400; }
+#say { margin: 2rem 0 1rem; font-size: 1.25rem; }
+.row { display: grid; grid-template-columns: 6rem 1fr; gap: 0.75rem; align-items: center; margin: 0.6rem 0; }
+.row b { overflow-wrap: anywhere; line-height: 1.2; }
+.lane { position: relative; height: 2.75rem; }
+.stint { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; border-right: 3px solid #15151e; border-radius: 0.3rem; color: #15151e; font-weight: 700; font-size: 0.95rem; white-space: nowrap; }
+.k0 { background: #da291c; color: #fff; } .k1 { background: #ffd12e; } .k2 { background: #f0f0ec; }
+.flags, .axis { height: 1.4rem; font-size: 0.85rem; }
+.flag { position: absolute; top: 0.1rem; bottom: 0.1rem; min-width: 3px; background: #ff9f43; border-radius: 0.15rem; }
+.flag.s3 { background: #ff6b6b; }
+.axis span { position: absolute; transform: translateX(-50%); color: #c2c0c6; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 0.65rem 0.5rem; border-bottom: 1px solid #47464c; text-align: right; }
+th:first-child, td:first-child { padding-left: 0; text-align: left; font-weight: 600; }
+thead th { color: #c2c0c6; font-weight: 400; vertical-align: bottom; }
+.note { margin-top: 2.5rem; padding: 1rem 1.25rem; border: 1px solid #8a8a90; border-radius: 0.6rem; }
+.note p { margin: 0.4rem 0; }
+@media (max-width: 36rem) { .row { grid-template-columns: 1fr; gap: 0.25rem; } th, td { padding: 0.6rem 0.25rem; } body { font-size: 1rem; } }
+</style>
+</head>
+<body>
+<header>Formula Analyst</header>
+<main>
+<h1>When would the AI have pitted?</h1>
+<div class="pick">
+<label>Race <select id="race"></select></label>
+<label>Driver <select id="driver"></select></label>
+</div>
+<p id="say" aria-live="polite"></p>
+<div id="chart" aria-hidden="true"></div>
+<p class="muted" id="key"></p>
+<h2>In the simulator</h2>
+<p id="none" class="muted" hidden></p>
+<table>
+<thead><tr><th scope="col">AI against</th><th scope="col">Places gained</th><th scope="col">Finished better</th><th scope="col">Finished worse</th></tr></thead>
+<tbody id="gains"></tbody>
+</table>
+<p class="muted">Average of 2,000 simulated races for this driver, with the same luck for each strategy. The rest finished level. The team's stops stay on the same laps even when a simulated safety car falls elsewhere, while the AI can react, so the gain over the team is flattering.</p>
+<h2 id="whole"></h2>
+<table>
+<thead><tr><th scope="col">AI against</th><th scope="col">Places gained</th><th scope="col">95% range</th><th scope="col">Finished worse</th></tr></thead>
+<tbody id="all"></tbody>
+</table>
+<div class="note">
+<p><b>This is a gain inside the simulator, not proof for real races.</b></p>
+<p>The simulator had already been scored on 2025-2026 before the AI was, so these seasons were not new to it.</p>
+<p>The chart shows what the AI calls from the real timing after each lap. The car stays where the team's stops put it, and the AI hears of a safety car up to a lap late.</p>
+</div>
+</main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const { races, result } = JSON.parse(document.getElementById("data").textContent);
+const $ = (id) => document.getElementById(id);
+const TYRES = ["soft", "medium", "hard"], FLAGS = ["", "safety car", "virtual safety car", "red flag"];
+const RIVALS = { rules: "Simulator's own rules", plan: "Best fixed plan", team: "Team's real stops" };
+const signed = (x) => (Math.abs(x) < 0.005 ? "0.00" : (x > 0 ? "+" : "\u2212") + Math.abs(x).toFixed(2));
+const percent = (x) => Math.round(100 * x) + "%";
+const list = (items) => new Intl.ListFormat("en").format(items);
+const make = (tag, text = "", name = "") => Object.assign(document.createElement(tag), { textContent: text, className: name });
+
+function stints(start, stops, end) {
+  const laps = Object.keys(stops).map(Number).sort((a, b) => a - b).filter((lap) => lap <= end);
+  return [0, ...laps].map((from, i) => ({ kind: i ? stops[from] : start, from, to: laps[i] ?? end }));
+}
+function calls(plan) {
+  return plan.length < 2 ? "not stop" : "pit on " + list(plan.slice(1).map((s) => `lap ${s.from} for ${TYRES[s.kind]}`));
+}
+function row(name, kind = "") {
+  const line = make("div", "", "row");
+  const lane = make("div", "", "lane " + kind);
+  line.append(make("b", name), lane);
+  $("chart").append(line);
+  return lane;
+}
+function bar(name, plan, laps) {
+  const lane = row(name);
+  for (const s of plan) {
+    const box = make("div", `${TYRES[s.kind][0].toUpperCase()} ${s.to - s.from}`, "stint k" + s.kind);
+    box.style.left = (100 * s.from) / laps + "%";
+    box.style.width = (100 * (s.to - s.from)) / laps + "%";
+    lane.append(box);
+  }
+}
+function table(body, rows) {
+  body.replaceChildren(...rows.map((cells) => {
+    const line = document.createElement("tr");
+    line.append(...cells.map((cell, i) => Object.assign(make(i ? "td" : "th", cell), i ? {} : { scope: "row" })));
+    return line;
+  }));
+}
+function draw() {
+  const race = races.find((r) => r.id === Number($("race").value));
+  const d = race.drivers.find((r) => r.driver === $("driver").value);
+  const total = Math.max(race.laps, d.laps), ai = stints(d.start, d.ai_stops, d.laps);
+  const team = d.team_stops && stints(d.start, d.team_stops, d.laps);
+  const out = d.team ? "" : ` The car did ${d.laps} of ${race.laps} laps.`;
+  $("say").textContent = `Starting on ${TYRES[d.start]}, the AI would ${calls(ai)}. ` +
+    (team ? `${d.team_name} chose to ${calls(team)}.` : `${d.team_name}'s stops can't be shown.`) + out;
+  $("chart").replaceChildren();
+  bar("AI", ai, total);
+  if (team) bar(d.team_name, team, total);
+  if (race.flags.length) {
+    const lane = row("Flags", "flags");
+    for (const [status, from, to] of race.flags) {
+      const mark = make("div", "", "flag s" + status);
+      mark.title = `${FLAGS[status]}, laps ${from} to ${to}`;
+      mark.style.left = (100 * (from - 1)) / total + "%";
+      mark.style.width = (100 * (to - from + 1)) / total + "%";
+      lane.append(mark);
+    }
+  }
+  const axis = row("Lap", "axis");
+  for (let lap = 10; lap <= total; lap += 10) {
+    const tick = make("span", lap);
+    tick.style.left = (100 * lap) / total + "%";
+    axis.append(tick);
+  }
+  $("key").textContent = "S soft, M medium, H hard, with the laps on each set." + (race.flags.length ? " Flags: " +
+    list(race.flags.map(([s, from, to]) => `${FLAGS[s]} on ${from === to ? "lap " + from : `laps ${from} to ${to}`}`)) + "." : "");
+  $("none").hidden = Boolean(d.team);
+  $("none").textContent = "No score against the team: this car didn't get close to the finish on known dry tyres.";
+  table($("gains"), Object.keys(RIVALS).filter((r) => d[r]).map((r) =>
+    [RIVALS[r], signed(d[r].gain), percent(d[r].better), percent(d[r].worse)]));
+}
+function drivers() {
+  const race = races.find((r) => r.id === Number($("race").value)), was = $("driver").value;
+  $("driver").replaceChildren(...race.drivers.map((d) => new Option(`${d.driver}, ${d.team_name}`, d.driver)));
+  if (race.drivers.some((d) => d.driver === was)) $("driver").value = was;
+  draw();
+}
+$("race").append(...races.map((r) => new Option(`${r.year} ${r.event}`, r.id)));
+$("race").value = races.at(-1).id;
+$("race").addEventListener("change", drivers);
+$("driver").addEventListener("change", draw);
+$("whole").textContent = `All ${result.races} dry races`;
+table($("all"), Object.keys(RIVALS).filter((r) => result["all " + r]).map((r) => {
+  const all = result["all " + r];
+  return [RIVALS[r], signed(all.gain), `${signed(all.low)} to ${signed(all.high)}`, percent(all.worse)];
+}));
+drivers();
+</script>
+</body>
+</html>
