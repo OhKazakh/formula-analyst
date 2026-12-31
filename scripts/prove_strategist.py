@@ -76,38 +76,42 @@ def race_all(pool, entries: list, seeds: range) -> np.ndarray:
     return np.array(pool.map(places, tasks, chunksize=1)).reshape(len(entries), -1)
 
 
-def app_plans() -> list[dict[int, int]]:
+def app_plans(laps, wear: np.ndarray, total: int, start: int) -> list[dict[int, int]]:
     """The Strategy tab's plans for this race. They use its own laps, so they have hindsight."""
-    laps, total = job["laps"], job["race"]["before"]["laps"]
     offsets = strategy.compound_offsets(laps, total, list(NAMES))
-    wear = job["race"]["ctx"]["wear"]
     ages = np.arange(1, wear.shape[1])
     curves = race_sim.pd.concat(
         race_sim.pd.DataFrame({"Compound": n, "TyreLife": ages, "Predicted": wear[c, 1:]})
         for c, n in enumerate(NAMES)
     )
     loss = strategy.pit_loss(strategy.pit_stops(laps))
-    return orders(strategy.plans(curves, offsets, total, loss), total, job["start"])
+    return orders(strategy.plans(curves, offsets, total, loss), total, start)
+
+
+def moved(top: list[dict[int, int]], step: int, total: int) -> list[dict[int, int]]:
+    """These plans, and each of them with one stop `step` laps earlier or later."""
+    tries = list(top)
+    for plan in top:
+        laps, codes = list(plan), list(plan.values())
+        for i in range(len(laps)):
+            for shift in (-step, step):
+                new = [lap + shift * (i == j) for j, lap in enumerate(laps)]
+                if new == sorted(set(new)) and new[0] > 1 and new[-1] < total:
+                    tries.append(dict(zip(new, codes, strict=True)))
+    return [p for i, p in enumerate(tries) if p not in tries[:i]]
 
 
 def best_plan(pool) -> dict[int, int]:
     """The plan that finishes best in the simulator, its laps then moved while that helps."""
     ctx, total = job["race"]["ctx"], job["race"]["before"]["laps"]
     plans = fixed_plans(ctx, STRATEGY, total, job["start"])
-    plans += [p for p in app_plans() if p not in plans]
+    ours = app_plans(job["laps"], ctx["wear"], total, job["start"])
+    plans += [p for p in ours if p not in plans]
     scores = race_all(pool, [("plan", p) for p in plans], range(4)).mean(axis=1)
     top = [plans[i] for i in np.argsort(scores)[:6]]
     print("plans", [(describe(plans[i]), round(scores[i], 2)) for i in np.argsort(scores)[:6]])
     for step in (6, 3, 1):
-        tries = list(top)
-        for plan in top:
-            laps, codes = list(plan), list(plan.values())
-            for i in range(len(laps)):
-                for shift in (-step, step):
-                    moved = [lap + shift * (i == j) for j, lap in enumerate(laps)]
-                    if moved == sorted(set(moved)) and moved[0] > 1 and moved[-1] < total:
-                        tries.append(dict(zip(moved, codes, strict=True)))
-        tries = [p for i, p in enumerate(tries) if p not in tries[:i]]
+        tries = moved(top, step, total)
         scores = race_all(pool, [("plan", p) for p in tries], range(10, 18)).mean(axis=1)
         top = [tries[i] for i in np.argsort(scores)[:6]]
     scores = race_all(pool, [("plan", p) for p in top], range(CHECK, CHECK + 12)).mean(axis=1)

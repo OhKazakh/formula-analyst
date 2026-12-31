@@ -96,16 +96,46 @@ Default simulator: still identical on 148 races. Suite: 536 pass, with the same 
 **Not checked:** the fixed plans and the teams' real stops on 2024; both are in day 3's score.
 2025-2026 has not been opened.
 
+## Day 3: the final score. Rules written before 2025-2026 was opened
+
+The commit that adds this section is the lock. Nothing in `TRAINED`, `STRATEGY` or the scorer
+changes after it, whatever the score is. The scorer refuses to run with uncommitted code or twice.
+
+- **Races:** every 2025-2026 race in the data that was dry throughout, by the same test as in
+  training. **Drivers:** all with a known starting tyre, which they start on.
+- **Score:** 2,000 simulated races a driver (seeds from 7,000,000), the same seeds for all four.
+  Drivers are averaged within a race, then races; the 95% range is over races.
+- **Rules:** the simulator's own. **Best plan:** the best one-stop or two-stop plan, searched for each
+  driver as on day 1 on other seeds (from 8,000,000). It starts from the plans the app offers after
+  the race, so it knows a little more than a team would.
+- **Team:** its real stops, on their real laps, in every simulated race. Only for cars that got within
+  6% of the finish on dry tyres, as the others never showed their whole plan. This comparison is
+  generous to the AI: the team reacted to the real safety cars, but the simulated ones fall on other
+  laps, where the AI may react and the team's copied stops may not.
+- **Worse:** the share of simulated races where the AI finished behind the same driver's rival plan.
+- **Disagreement:** the AI also makes its calls on the real race, from the timing after each lap. It is
+  the share of laps on another compound than the team's, or on tyres more than 5 laps older or newer.
+  Races are ranked by the average over drivers. The AI's car stays where the team's stops put it, and it
+  hears of a flag up to a lap late, so this shows its choices and not a result.
+
+`cache/sim/lock.json`, which `prepare` asks for before it opens 2025-2026, was copied from the main
+checkout. The simulator was locked and scored on these seasons on 26 December, before this project.
+
+**Before the lock:** a trial on two 2024 races worked (its rows are not part of any result). Day 1's
+script gives the same result file after its small refactor. Default simulator: identical on 148 races.
+Suite: 540 pass, with the same 1 failure as before.
+
 ## How to run
 
     PYTHONPATH=. .venv/bin/python scripts/prove_strategist.py <name>   # about 2 minutes, 18 processes
     PYTHONPATH=. .venv/bin/python scripts/fit_cliff.py
     PYTHONPATH=. .venv/bin/python scripts/train_strategist.py          # resumes from day2.json
+    PYTHONPATH=. .venv/bin/python scripts/score_strategist.py          # once; resumes from day3.jsonl
 
 Results go to `cache/strategist/day1-<name>.json`. `data/`, `cache/` and `.venv/` are not in git. The
 races come from `prepare(2024)` in `scripts/backtest_sim.py`; 2025-2026 is left out on purpose.
 
-## Next: day 3, after a yes
+## Plan for day 3, as written after day 2
 
 Lock `TRAINED` and `STRATEGY`, prepare 2025-2026, score it once against the rules, the best plan and
 the team, then build the demo page and `docs/race-strategist.md`. Use seeds from 7,000,000.
