@@ -47,6 +47,9 @@ not who was right.
 - **United States 2025 (81%).** The AI stopped on lap 8, under a virtual safety car, and again on laps
   30-35. Most teams stopped once, around lap 30, for softs.
 
+Over all 40 races softs were 6% of the sets it asked for, against 26% for the teams. Why was not
+checked; it may come from how the simulator models tyres.
+
 ## How it works
 
 For each lap, compound and tyre age it has a table of the quickest way to the finish, worked out from
