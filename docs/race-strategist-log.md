@@ -59,17 +59,53 @@ above zero. Against the fixed plan it is always +0.6 or more.
 Any other race or driver. The AI plans with the simulator's own formulas, so all gains are inside
 the simulator only.
 
+## Day 2: training on many races. Done (1 January 2027)
+
+One set of seven weights, tuned on the 86 fully dry races of 2019-2023 with two random drivers a
+race, and chosen on the 20 of 2024. Day 1 expected 93 and 22, but some of those turned wet partway
+through. Every driver starts on the tyre they really started on.
+
+Training stopped by itself after 16 rounds (36 minutes): 2024 had not improved for 5 rounds. Round
+10 was kept. The weights are `TRAINED` in `src/strategist.py`.
+
+**On 2024**, every driver, 500 new races each (seeds from 6,000,000), against the simulator's rules:
+
+| | Places gained | 95% range over races |
+|---|---|---|
+| Trained on many races | +0.54 | 0.43 to 0.65 |
+| Day 1's weights (one race) | +0.46 | 0.33 to 0.59 |
+| Untuned | +0.35 | 0.22 to 0.49 |
+
+Better in 34% of races, worse in 19%. It gained in all 20 (Miami +0.09 to Las Vegas +1.03). Most
+comes from races with a safety car (+0.77) and little from calm ones (+0.16). Drivers at the back
+gain more (+0.96 for grid 16-20) than those in front (+0.12 for grid 1-5).
+The seeds are new, but these are the races the weights were chosen on, so expect a little less on
+2025-2026.
+
+**Laps it chose.** One or two stops in 95% of races, mostly medium-hard and medium-hard-hard. Half
+its stints are shorter than that tyre's usual life at the track and half are longer; 99% stay under
+1.7 times it. No sign of a new simulator flaw, so no second fix was used.
+
+**Mistake caught:** the first version took starting tyres from a saved lap-1 table that only covers
+the leader, which left about one driver a race. They now come from the race data, and loading stops
+if a race has fewer than 10 drivers. No training used the wrong list.
+
+**Checks.** A training run killed halfway and started again ended exactly like one left alone.
+Default simulator: still identical on 148 races. Suite: 536 pass, with the same 1 failure as before.
+
+**Not checked:** the fixed plans and the teams' real stops on 2024; both are in day 3's score.
+2025-2026 has not been opened.
+
 ## How to run
 
     PYTHONPATH=. .venv/bin/python scripts/prove_strategist.py <name>   # about 2 minutes, 18 processes
     PYTHONPATH=. .venv/bin/python scripts/fit_cliff.py
+    PYTHONPATH=. .venv/bin/python scripts/train_strategist.py          # resumes from day2.json
 
 Results go to `cache/strategist/day1-<name>.json`. `data/`, `cache/` and `.venv/` are not in git. The
 races come from `prepare(2024)` in `scripts/backtest_sim.py`; 2025-2026 is left out on purpose.
 
-## Next: day 2, after a yes
+## Next: day 3, after a yes
 
-Tune one set of weights on the 93 dry races of 2019-2023, choose on the 22 of 2024. Day 1 ran about
-24,000 races a second, so a round of 48 tries takes about 6 minutes and 12 to 20 rounds 1.5 to 2
-hours. Still to write: many races and drivers, a save every 30 minutes, resume, and early stopping.
-Use seeds from 4,000,000 for new scores.
+Lock `TRAINED` and `STRATEGY`, prepare 2025-2026, score it once against the rules, the best plan and
+the team, then build the demo page and `docs/race-strategist.md`. Use seeds from 7,000,000.

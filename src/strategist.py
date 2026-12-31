@@ -44,6 +44,17 @@ RANGES = {
 }
 assert list(RANGES) == [field.name for field in fields(Weights)]
 
+# Learned on the dry races of 2019-2023 and chosen on 2024 by `scripts/train_strategist.py`.
+TRAINED = Weights(
+    margin=-0.37511455312263,
+    wear=0.7538572294561621,
+    cheap=0.801293075384753,
+    chance=0.7817830051461284,
+    traffic=0.49580288318555943,
+    held_up=1.2060003732036886,
+    place=0.12717631156025885,
+)
+
 
 def tyre_costs(ctx: dict, params: Params) -> np.ndarray:
     """Seconds a lap by compound and age, against a fresh medium: what the simulator charges."""
