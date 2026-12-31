@@ -130,17 +130,28 @@ had been scored, and nothing else changed.
 script gives the same result file after its small refactor. Default simulator: identical on 148 races.
 Suite: 540 pass, with the same 1 failure as before.
 
+### Result (1 January 2027). Done
+
+Scored once, at commit `67245d5`: 40 races, 819 drivers. Places gained: +0.55 (0.47 to 0.63) against the
+rules, +0.34 (0.28 to 0.40) against the best plan, +2.29 (1.99 to 2.59) against the team's stops. Worse in
+19%, 14% and 6% of races. Nothing was retuned. The table, the three races and the limits are in
+[race-strategist.md](race-strategist.md).
+
+**Looked at after the score, changing nothing:** 19 drivers have team stops on two laps in a row or
+without a pit entry, mostly tyres changed while a race was stopped. Without them: +2.25.
+
+**Demo page:** `scripts/demo_strategist.py`. All 819 race and driver choices draw correctly.
+
+**Not checked:** other people have not reviewed the code or the numbers, and nothing was tested against
+real race results, because a stop that never happened has none.
+
 ## How to run
 
     PYTHONPATH=. .venv/bin/python scripts/prove_strategist.py <name>   # about 2 minutes, 18 processes
     PYTHONPATH=. .venv/bin/python scripts/fit_cliff.py
     PYTHONPATH=. .venv/bin/python scripts/train_strategist.py          # resumes from day2.json
     PYTHONPATH=. .venv/bin/python scripts/score_strategist.py          # once; resumes from day3.jsonl
+    PYTHONPATH=. .venv/bin/python scripts/demo_strategist.py           # the demo page
 
 Results go to `cache/strategist/day1-<name>.json`. `data/`, `cache/` and `.venv/` are not in git. The
-races come from `prepare(2024)` in `scripts/backtest_sim.py`; 2025-2026 is left out on purpose.
-
-## Plan for day 3, as written after day 2
-
-Lock `TRAINED` and `STRATEGY`, prepare 2025-2026, score it once against the rules, the best plan and
-the team, then build the demo page and `docs/race-strategist.md`. Use seeds from 7,000,000.
+races come from `prepare` in `scripts/backtest_sim.py`; training only reads those up to 2024.
