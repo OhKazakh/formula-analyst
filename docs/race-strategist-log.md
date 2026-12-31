@@ -121,6 +121,11 @@ changes after it, whatever the score is. The scorer refuses to run with uncommit
 `cache/sim/lock.json`, which `prepare` asks for before it opens 2025-2026, was copied from the main
 checkout. The simulator was locked and scored on these seasons on 26 December, before this project.
 
+**One change after the lock, before any score:** the first run stopped while loading, because the tyre
+feed of Miami 2025 was down for the first half of the race: 4 starting tyres known out of 20. That race
+is left out, by the limit of 10 that training already used. All other races have at least 17. Nothing
+had been scored, and nothing else changed.
+
 **Before the lock:** a trial on two 2024 races worked (its rows are not part of any result). Day 1's
 script gives the same result file after its small refactor. Default simulator: identical on 148 races.
 Suite: 540 pass, with the same 1 failure as before.

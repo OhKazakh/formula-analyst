@@ -38,14 +38,18 @@ RIVALS = ("rules", "plan", "team")
 races: list[dict] = []
 
 
-def with_team(job) -> dict:
-    """The race with what each team really did, and the plans the app would offer."""
+def with_team(job) -> dict | None:
+    """The race with what each team really did, and the plans the app would offer.
+
+    None if the tyre feed was down at the start, as in Miami 2025.
+    """
     race, path = job
     drivers, total = race["before"]["drivers"], race["before"]["laps"]
     laps = race_data.read_race(path, telemetry=False).laps
     starts = starting_tyres(path, drivers)
     if len(starts) < 10:
-        raise ValueError(f"{race['year']} {race['event']}: only {len(starts)} starting tyres")
+        print(f"left out: {race['year']} {race['event']}, {len(starts)} starting tyres", flush=True)
+        return None
     last = laps.groupby("Driver")["LapNumber"].max()
     team, driven = {}, {}
     for d in starts:
@@ -72,7 +76,8 @@ def load(first: int, last: int, few: int | None = None) -> list[dict]:
     found = [r for r in found if first <= r["year"] <= last and dry(r)][:few]
     saved = race_data.saved_races().set_index(["Year", "Round"])["Path"]
     with Pool(6) as pool:
-        return pool.map(with_team, [(r, saved[r["year"], r["round"]]) for r in found], chunksize=1)
+        jobs = [(r, saved[r["year"], r["round"]]) for r in found]
+        return [race for race in pool.map(with_team, jobs, chunksize=1) if race]
 
 
 def receive(loaded: list[dict]) -> None:
