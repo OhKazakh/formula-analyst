@@ -35,7 +35,7 @@ th:first-child, td:first-child { padding-left: 0; text-align: left; font-weight:
 thead th { color: #c2c0c6; font-weight: 400; vertical-align: bottom; }
 .note { margin-top: 2.5rem; padding: 1rem 1.25rem; border: 1px solid #8a8a90; border-radius: 0.6rem; }
 .note p { margin: 0.4rem 0; }
-@media (max-width: 36rem) { .row { grid-template-columns: 1fr; gap: 0.25rem; } .row.empty { display: none; } th, td { padding: 0.6rem 0.25rem; } body { font-size: 1rem; } }
+@media (max-width: 36rem) { .row { grid-template-columns: 1fr; gap: 0.25rem; } th, td { padding: 0.6rem 0.25rem; } body { font-size: 1rem; } }
 </style>
 </head>
 <body>
@@ -55,7 +55,7 @@ thead th { color: #c2c0c6; font-weight: 400; vertical-align: bottom; }
 <thead><tr><th scope="col">AI against</th><th scope="col">Places gained</th><th scope="col">Finished better</th><th scope="col">Finished worse</th></tr></thead>
 <tbody id="gains"></tbody>
 </table>
-<p class="muted">Average of 2,000 simulated races for this driver, with the same luck for each strategy. The rest finished level.</p>
+<p class="muted">Average of 2,000 simulated races for this driver, with the same luck for each strategy. The rest finished level. The team's stops stay on the same laps even when a simulated safety car falls elsewhere, while the AI can react, so the gain over the team is flattering.</p>
 <h2 id="whole"></h2>
 <table>
 <thead><tr><th scope="col">AI against</th><th scope="col">Places gained</th><th scope="col">95% range</th><th scope="col">Finished worse</th></tr></thead>
@@ -65,7 +65,6 @@ thead th { color: #c2c0c6; font-weight: 400; vertical-align: bottom; }
 <p><b>This is a gain inside the simulator, not proof for real races.</b></p>
 <p>The simulator had already been scored on 2025-2026 before the AI was, so these seasons were not new to it.</p>
 <p>The chart shows what the AI calls from the real timing after each lap. The car stays where the team's stops put it, and the AI hears of a safety car up to a lap late.</p>
-<p>In the simulator the team's stops stay on the same laps whatever happens, while the AI can react. That flatters the AI.</p>
 </div>
 </main>
 <script id="data" type="application/json">__DATA__</script>
@@ -87,7 +86,7 @@ function calls(plan) {
   return plan.length < 2 ? "not stop" : "pit on " + list(plan.slice(1).map((s) => `lap ${s.from} for ${TYRES[s.kind]}`));
 }
 function row(name, kind = "") {
-  const line = make("div", "", "row" + (name ? "" : " empty"));
+  const line = make("div", "", "row");
   const lane = make("div", "", "lane " + kind);
   line.append(make("b", name), lane);
   $("chart").append(line);
@@ -130,7 +129,7 @@ function draw() {
       lane.append(mark);
     }
   }
-  const axis = row("", "axis");
+  const axis = row("Lap", "axis");
   for (let lap = 10; lap <= total; lap += 10) {
     const tick = make("span", lap);
     tick.style.left = (100 * lap) / total + "%";
