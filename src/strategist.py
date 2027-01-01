@@ -79,7 +79,7 @@ def time_to_go(ctx: dict, params: Params, total: int, weights: Weights) -> np.nd
     """
     cost = tyre_costs(ctx, params) * weights.wear
     chance = min((ctx["sc"] + ctx["vsc"]) * params.sc_rate * weights.chance, 0.5)
-    share = ctx["sc"] / (ctx["sc"] + ctx["vsc"])
+    share = ctx["sc"] / max(ctx["sc"] + ctx["vsc"], 1e-9)
     cheap = share * stop_price(ctx, SC) + (1 - share) * stop_price(ctx, VSC)
     prices = ((1 - chance, stop_price(ctx, GREEN)), (chance, cheap * weights.cheap))
     older = np.minimum(np.arange(MAX_AGE) + 1, MAX_AGE - 1)
@@ -89,7 +89,8 @@ def time_to_go(ctx: dict, params: Params, total: int, weights: Weights) -> np.nd
         after = table[lap + 1]
         for two in (0, 1):
             stay = after[two][:, older]
-            stop = fresh_tyres(after, two).min(axis=1)[:, None]
+            # The end of the last lap is the flag, too late for a stop.
+            stop = fresh_tyres(after, two).min(axis=1)[:, None] if lap < total else np.inf
             table[lap, two] = cost + sum(p * np.minimum(stay, stop + price) for p, price in prices)
     return table
 
@@ -109,13 +110,23 @@ class Strategist:
         self.table = time_to_go(ctx, params, total, weights)
         self.fresh = np.array([[fresh_tyres(after, two) for two in (0, 1)] for after in self.table])
 
-    def __call__(self, view: View) -> np.ndarray:
-        w, me = self.weights, self.driver
-        kind, age = view.kind[me], view.age[me]
-        two = ((view.used > 0).sum(axis=0) > 1).astype(int)
+    def to_go(self, view: View, two: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Time to the flag after this lap: staying out, and by compound fitted (runs x 3)."""
+        kind, age = view.kind[self.driver], view.age[self.driver]
         after = min(view.lap + 1, view.total + 1)
         stay = self.table[after, two, kind, np.minimum(age + 1, MAX_AGE - 1)]
-        rest = self.fresh[after, two, kind]  # runs x compound fitted
+        return stay, self.fresh[after, two, kind]
+
+    def compare(self, view: View) -> dict[str, np.ndarray]:
+        """What the choice is made from, a value for each run. Times are in seconds.
+
+        `stay` and `stop` run from here to the flag, for staying out this lap and for stopping,
+        without the price of the stop itself. `extra` is what traffic and places add to `price`,
+        and `lean` how far the strategist leans towards stopping anyway.
+        """
+        w, me = self.weights, self.driver
+        two = ((view.used > 0).sum(axis=0) > 1).astype(int)
+        stay, rest = self.to_go(view, two)
         rest = np.where(view.used.T >= SETS, np.inf, rest)
 
         full = np.array([stop_price(self.ctx, flag) for flag in (GREEN, SC, VSC, RED)])
@@ -126,12 +137,29 @@ class Strategist:
         ahead = (gap <= rejoin) & (gap > rejoin - 2 * self.follow)
         lost = (gap > 0) & (gap <= rejoin) & view.stopped
         stuck = ((gap < 0) & (gap > -1.5 * self.follow)).any(axis=0)
-        price = price + w.traffic * ahead.sum(axis=0) + w.place * lost.sum(axis=0)
-        price = price - w.held_up * stuck + w.margin
-        best = rest.argmin(axis=1)
+        traffic, place = w.traffic * ahead.sum(axis=0), w.place * lost.sum(axis=0)
+        return {
+            "fit": rest.argmin(axis=1),
+            "stay": stay,
+            "stop": rest.min(axis=1),
+            "price": price,
+            "usual": np.full(len(price), full[GREEN]),
+            "extra": traffic + place,
+            "held_up": w.held_up * stuck,
+            "lean": np.full(len(price), -w.margin),
+            # In this order, so that the sum is the one the strategist was trained with.
+            "total": price + traffic + place - w.held_up * stuck + w.margin,
+            "flag": view.neutral,
+            "one_compound": two == 0,
+            "last_chance": (two == 0) & (view.lap == view.total - 1),
+            "old_enough": view.age[me] >= strategy.MIN_STINT,
+        }
+
+    def __call__(self, view: View) -> np.ndarray:
+        seen = self.compare(view)
         # Even a free stop under a red flag uses up a set, so not for tyres that are nearly new.
-        worth = (rest.min(axis=1) + price < stay) & (age >= strategy.MIN_STINT)
-        return np.where(worth, best, STAY)
+        worth = (seen["stop"] + seen["total"] < seen["stay"]) & seen["old_enough"]
+        return np.where(worth, seen["fit"], STAY)
 
 
 class FixedPlan:

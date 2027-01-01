@@ -9,6 +9,7 @@ from views import (
     head_to_head,
     predictions_page,
     race,
+    strategist_page,
     testing_page,
     watch_page,
 )
@@ -51,4 +52,20 @@ TESTING = st.Page(
     icon=":material/speed:",
     url_path="testing",
 )
-ALL = [RACE, WATCH, CHAMPIONSHIP, HEAD_TO_HEAD, DRIVER, CIRCUITS, PREDICTIONS, TESTING]
+STRATEGIST = st.Page(
+    strategist_page.render,
+    title="AI strategist",
+    icon=":material/smart_toy:",
+    url_path="strategist",
+)
+ALL = [
+    RACE,
+    WATCH,
+    CHAMPIONSHIP,
+    HEAD_TO_HEAD,
+    DRIVER,
+    CIRCUITS,
+    PREDICTIONS,
+    STRATEGIST,
+    TESTING,
+]

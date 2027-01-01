@@ -126,6 +126,93 @@ FASTEST_MARK = " ◆"
 PERSONAL_BEST_MARK = " ●"
 FAVOURITE_MARK = " ★"
 
+# The AI strategist page: your plan to scale, and everyone's results in the simulated races.
+STRATEGIST_STYLE = """<style>
+.plan { display: flex; margin-top: 4px; }
+.plan span {
+  container-type: inline-size;
+  display: flex; align-items: center; gap: 6px; min-width: 0; height: 30px; padding: 0 3px;
+  border-radius: 15px; overflow: hidden; background: #15151E; color: #FFFFFF;
+  box-shadow: inset 0 0 0 1px light-dark(transparent, #47464C);
+}
+.plan img { width: 24px; height: 24px; flex: none; }
+.plan i { font: 700 13px var(--st-font, inherit); font-variant-numeric: tabular-nums; }
+@container (max-width: 47px) { .plan i { display: none; } }
+.st-key-beat .sr {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  white-space: nowrap;
+}
+.verdict { font-size: 1.5rem; font-weight: 700; line-height: 1.25; margin: 0; }
+.verdict + p { margin: 2px 0 20px; }
+.ends {
+  display: grid; grid-template-columns: minmax(0, 288px) minmax(80px, 1fr); gap: 16px;
+  padding: 0 12px 6px; font-size: 14px; color: light-dark(#606066, #AAAAAA);
+}
+.ends > :last-child:not(:first-child) { display: flex; justify-content: space-between; }
+.ends i { font-style: normal; }
+p.ends { display: block; padding: 0; margin: 24px 0 0; }
+ol.places { list-style: none; margin: 0; padding: 0; }
+.places li {
+  display: grid; grid-template-columns: 72px minmax(0, 200px) minmax(80px, 1fr); gap: 16px;
+  align-items: center; margin: 0; padding: 10px 12px;
+  border-top: 1px solid light-dark(#E0DEDC, #47464C);
+}
+.places li:last-child { border-bottom: 1px solid light-dark(#E0DEDC, #47464C); }
+.places .you { background: rgba(225, 6, 0, 0.12); }
+.places .value {
+  font-size: 2.25rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.places small {
+  display: block; font-size: 14px; line-height: 1.35; color: light-dark(#606066, #AAAAAA);
+}
+.places .you small { color: inherit; }
+.places .scale { position: relative; height: 2px; background: light-dark(#77777D, #8A8A90); }
+.places .scale i {
+  position: absolute; top: -6px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%;
+  background: light-dark(#15151E, #FFFFFF);
+}
+.places .you .scale i { background: #E10600; border-radius: 2px; rotate: 45deg; }
+.st-key-beat .who { font-size: 1rem; margin: 14px 0 0; padding: 0; }
+.split { display: flex; gap: 2px; height: 16px; margin: 6px 0; }
+.split i { min-width: 2px; border-radius: 3px; }
+.counts { display: flex; flex-wrap: wrap; gap: 4px 24px; font-size: 15px; }
+.counts b { font-variant-numeric: tabular-nums; }
+.counts i {
+  display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px;
+}
+:is(.split, .counts) .ahead { background: #E10600; }
+:is(.split, .counts) .level { background: light-dark(#909094, #6A6A74); }
+:is(.split, .counts) .behind {
+  background: repeating-linear-gradient(45deg, currentColor 0 2px, transparent 2px 6px);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+/* The choice made is filled like an open tab: Streamlit's red on pink, also its hover, is under
+   4.5:1. */
+.st-key-beat [role="radio"][aria-checked="true"] {
+  background: #E10600 !important; border-color: #E10600 !important; color: #FFFFFF !important;
+}
+/* High contrast: these mean something by their fill. */
+@media (forced-colors: active) {
+  .st-key-beat [role="radio"][aria-checked="true"],
+  :is(.split, .counts, .scale) i, .scale, .plan span { forced-color-adjust: none; }
+  .places .you { outline: 2px solid; outline-offset: -2px; }
+}
+@media (hover: none) {
+  .st-key-beat :is(button, [data-testid="stNumberInputContainer"]) { min-height: 44px; }
+  .st-key-beat :is([role="radio"], [data-testid="stNumberInputContainer"] button) {
+    min-width: 44px;
+  }
+  .st-key-beat input[type="number"] { padding-right: 0; }
+}
+@media (max-width: 640px) {
+  .ends { grid-template-columns: 1fr; }
+  .ends > :last-child:not(:first-child), .places .scale { display: none; }
+  .places li { grid-template-columns: 64px minmax(0, 1fr); }
+  .places .value { font-size: 1.625rem; }
+}
+</style>"""
+
 TILES_STYLE = """<style>
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
 .tiles .tile {

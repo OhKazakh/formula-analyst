@@ -658,7 +658,9 @@ def play(
             kind[:] = WET
         if entry:
             kind[entry.driver] = entry.start
-        age = np.ones((n, runs), dtype=int)
+        # On lap 2 the first tyres start their second lap. Without an entry they stay a lap young,
+        # as the simulator was tuned that way.
+        age = np.full((n, runs), 2 if entry else 1)
         two = np.zeros((n, runs), dtype=bool)
         crash = rng.random(runs) < min(4 * ctx["sc"] * params.sc_rate, 0.6)
         neutral[crash] = SC
@@ -722,19 +724,30 @@ def play(
             if entry and entry.decide:
                 seen = (clock, kind, age, two, neutral, used)
                 view = View(lap, total, *(values.copy() for values in seen))
-                choice = legal(entry.decide(view), view, entry.driver)
+                choice = legal(entry.decide(view), View(lap, total, *seen), entry.driver)
                 stop[entry.driver] = (choice != STAY) & alive[entry.driver]
+            elif entry:
+                stop[entry.driver] &= used.sum(axis=0) < SETS.sum()
             cost = np.where(behind_car, ctx["loss_sc"], ctx["loss"])
             cost = np.where(neutral == VSC, 0.65 * ctx["loss"], cost)
             cost = np.where(neutral == RED, 0.0, cost)
-            lap_time = lap_time + stop * (cost + np.abs(rng.standard_normal((n, runs))) * 0.8)
+            slip = np.abs(rng.standard_normal((n, runs))) * 0.8
+            if entry:
+                slip = np.where(neutral == RED, 0.0, slip)  # nobody races the clock in a red flag
+            lap_time = lap_time + stop * (cost + slip)
             fresh = np.where(remaining <= 1.1 * life[MEDIUM], MEDIUM, HARD)
             fresh = np.where((fresh == kind) & ~two, np.where(kind == HARD, MEDIUM, HARD), fresh)
             if wet:
                 fresh = np.where(kind == WET, WET, fresh)
-            if entry and entry.decide:
-                fresh[entry.driver] = np.where(choice != STAY, choice, fresh[entry.driver])
-                used[choice, np.arange(runs)] += stop[entry.driver]
+            if entry:
+                me, each = entry.driver, np.arange(runs)
+                if entry.decide:
+                    fresh[me] = np.where(choice != STAY, choice, fresh[me])
+                else:  # the rules choose between mediums and hards, and have as few sets as we do
+                    for other in (MEDIUM, HARD, SOFT):
+                        out = used[fresh[me], each] >= SETS[fresh[me]]
+                        fresh[me] = np.where(out, other, fresh[me])
+                used[fresh[me], each] += stop[me]
             kind = np.where(stop, fresh, kind)
             two |= stop
         age = np.where(stop, 1, age + 1)
