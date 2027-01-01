@@ -20,6 +20,7 @@ from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 from scripts import backtest_sim
 from scripts.fit_cliff import dry
@@ -27,7 +28,7 @@ from scripts.prove_strategist import app_plans, moved
 from scripts.train_strategist import starting_tyres
 from src import race_sim, strategy
 from src import races as race_data
-from src.race_sim import STAY, STRATEGY, Entry, View, legal
+from src.race_sim import RED, SC, SETS, STAY, STRATEGY, Entry, View, legal
 from src.strategist import NAMES, TRAINED, FixedPlan, Strategist, fixed_plans
 
 OUT = Path("cache/strategist")
@@ -45,8 +46,8 @@ def with_team(job) -> dict | None:
     """
     race, path = job
     drivers, total = race["before"]["drivers"], race["before"]["laps"]
-    laps = race_data.read_race(path, telemetry=False).laps
-    starts = starting_tyres(path, drivers)
+    laps = todays_names(race_data.read_race(path, telemetry=False).laps, race["year"])
+    starts = starting_tyres(laps, drivers)
     if len(starts) < 10:
         print(f"left out: {race['year']} {race['event']}, {len(starts)} starting tyres", flush=True)
         return None
@@ -66,9 +67,33 @@ def with_team(job) -> dict | None:
         "starts": starts,
         "team": team,
         "driven": driven,
-        "finished": [d for d in team if driven[d] >= limit],
+        "finished": [
+            d for d in team if driven[d] >= limit and runs_as_written(team[d], starts[d], total)
+        ],
         "offered": offered,
     }
+
+
+def todays_names(laps: pd.DataFrame, year: int) -> pd.DataFrame:
+    """2018 had seven dry compounds; the simulator maps them to today's three.
+
+    Most of its races also lack the tyre on lap 1, and for the leader a few laps more. It is the
+    first one seen after that, if the car didn't stop before.
+    """
+    if year != 2018:
+        return laps
+    names = {name: (*NAMES, "WET")[code] for name, code in race_sim.COMPOUNDS_2018.items()}
+    laps = laps.assign(Compound=laps["Compound"].map(names)).sort_values(["Driver", "LapNumber"])
+    stops = laps.groupby("Driver")["PitInTime"].transform(lambda s: s.notna().cumsum().shift())
+    seen = laps.groupby([laps["Driver"], stops.fillna(0)])["Compound"].bfill()
+    return laps.assign(Compound=laps["Compound"].where(laps["LapNumber"] != 1, seen))
+
+
+def runs_as_written(plan: dict[int, int], start: int, total: int) -> bool:
+    """Whether the simulator can run these stops: from lap 2, two compounds, sets to spare."""
+    kinds = [start, *plan.values()]
+    in_time = all(1 < lap < total for lap in plan)
+    return in_time and len(set(kinds)) > 1 and all(kinds.count(c) <= SETS[c] for c in range(3))
 
 
 def load(first: int, last: int, few: int | None = None) -> list[dict]:
@@ -117,14 +142,15 @@ def on_the_pit_wall(race: dict, driver: int) -> dict[int, int]:
     """
     ctx, total = race["ctx"], race["before"]["laps"]
     ai = Strategist(ctx, STRATEGY, total, driver, TRAINED)
-    kind, age, stops = race["starts"][driver], 1, {}
+    kind, age, stops = race["starts"][driver], 2, {}
     used = np.zeros((3, 1), dtype=int)
     used[kind] = 1
     for lap in range(2, min(race["driven"][driver], len(race["live"]) + 1) + 1):
         state = race["live"][lap - 2]
         clock = np.where(np.isnan(state["clock"]), np.inf, state["clock"])
         in_pits = np.isfinite(clock) & (clock > 900)  # marked so by `race_sim.snapshot`
-        clock = clock - in_pits * (1000 - 0.8 * ctx["loss"])
+        lost = ctx["loss_sc"] if state["status"] in (SC, RED) else ctx["loss"]
+        clock = clock - in_pits * (1000 - 0.8 * lost)
         kinds, ages, stopped = (
             state["compound"].copy(),
             state["age"].copy(),
@@ -184,7 +210,8 @@ def score(task) -> dict:
 def summary(rows: list[dict], names: dict[int, str]) -> dict:
     """Drivers averaged within each race, then races, with the 95% range over races."""
     result: dict = {"drivers": len(rows), "races": len(names)}
-    for years in (("all", (2024, 2025, 2026)), ("2025", (2025,)), ("2026", (2026,))):
+    seasons = sorted({row["race"] // 100 for row in rows})
+    for years in (("all", seasons), *((str(year), (year,)) for year in seasons)):
         for rival in RIVALS:
             per: dict[int, list] = {}
             for row in rows:

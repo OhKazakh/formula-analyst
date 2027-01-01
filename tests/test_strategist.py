@@ -1,3 +1,4 @@
+import sys
 from dataclasses import fields, replace
 
 import numpy as np
@@ -198,3 +199,68 @@ def test_nearly_new_tyres_and_empty_racks_are_left_alone():
 def test_the_strategist_beats_a_poor_plan():
     good, poor = (race_sim.places(race(d), US).mean() for d in (ai(), FixedPlan({3: HARD})))
     assert good < poor
+
+
+def test_the_rules_rival_has_the_same_sets_as_everyone(monkeypatch):
+    """Left to the simulator's rules, our car once ran six sets of hards. Only two exist."""
+    fitted, resolve = np.zeros((3, 1000), dtype=int), race_sim._resolve
+
+    def watch(clock, moved, natural, free, *rest):
+        frame = sys._getframe(1).f_locals
+        fitted[frame["kind"][US], np.arange(1000)] += frame["stop"][US]
+        return resolve(clock, moved, natural, free, *rest)
+
+    monkeypatch.setattr(race_sim, "_resolve", watch)
+    entry = Entry(US, HARD)
+    worn = CTX | {"life": CTX["life"] * 0.4}  # short-lived tyres, so many stops
+    race_sim.play(BEFORE, worn, STRATEGY, runs=1000, seed=3, entry=entry)
+    fitted[HARD] += 1
+    assert fitted.sum(axis=0).max() > 3
+    assert (fitted.max(axis=1) <= race_sim.SETS).all()
+
+
+def test_the_first_tyres_have_done_the_first_lap():
+    """They count the lap already driven, as tyres fitted later do."""
+    views, plan = [], FixedPlan({10: HARD})
+    race(lambda view: views.append(view) or plan(view))
+    going = np.isfinite(views[-1].clock[US])
+    ages = {view.lap: view.age[US][going] for view in views}
+    assert (ages[2] == 2).all() and (ages[10] == 10).all() and (ages[11] == 1).all()
+
+
+def test_a_stop_under_a_red_flag_costs_nothing():
+    ctx = CTX | {"sc": 1.0, "vsc": 0.0, "red": 2.0, "out_first": 0, "sc_laps": np.array([50])}
+    params = replace(STRATEGY, sc_rate=1.0, out_rate=0.0)
+    ends = []
+    for plan in ({5: HARD}, {}):
+        views, stops = [], FixedPlan(plan)
+        entry = Entry(US, MEDIUM, lambda view, v=views, s=stops: v.append(view) or s(view))
+        off = {"_traffic": False}
+        race_sim.play(BEFORE, ctx, params, runs=RUNS, seed=3, without=off, entry=entry)
+        red = views[3].neutral == RED
+        ends.append((views[4].clock[US] - views[4].clock[US - 1])[red])
+    assert red.any()
+    np.testing.assert_allclose(ends[0], ends[1])
+
+
+def test_the_table_knows_the_last_lap_is_too_late_to_stop():
+    table = strategist.time_to_go(CTX, STRATEGY, LAPS, Weights())
+    assert table[LAPS, 0].min() > 1e5  # one compound, one lap left: nothing legal remains
+    assert table[LAPS - 1, 0].max() < 1e5
+
+
+def test_a_strategist_cannot_change_its_own_tyre_count():
+    views = []
+
+    def cheat(view):
+        views.append(view.used.copy())
+        view.used[:] = 0
+        return np.full(RUNS, HARD)
+
+    race(cheat)
+    assert views[-1][HARD].max() == race_sim.SETS[HARD]
+
+
+def test_a_season_with_no_safety_cars_yet_still_gives_a_table():
+    table = strategist.time_to_go(CTX | {"sc": 0.0, "vsc": 0.0}, STRATEGY, LAPS, Weights())
+    assert np.isfinite(table).all()

@@ -18,6 +18,7 @@ from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 from scripts.fit_cliff import dry
 from src import race_sim
@@ -37,9 +38,8 @@ LOW, HIGH = np.array(list(RANGES.values())).T
 races: list[dict] = []
 
 
-def starting_tyres(path: Path, drivers: list[str]) -> dict[int, int]:
+def starting_tyres(laps: pd.DataFrame, drivers: list[str]) -> dict[int, int]:
     """The tyre on lap 1 for every driver who ran a second lap; the team knows it at the start."""
-    laps = race_data.read_race(path, telemetry=False).laps
     lap_one = laps[laps["LapNumber"] == 1].set_index("Driver")["Compound"]
     ran_on = set(laps.loc[laps["LapNumber"] == 2, "Driver"])
     return {
@@ -56,7 +56,9 @@ def load(first: int, last: int) -> list[dict]:
     for race in pickle.loads(Path("cache/sim/races-2024.pkl").read_bytes()):
         if not first <= race["year"] <= last or not dry(race):
             continue
-        starts = starting_tyres(saved[race["year"], race["round"]], race["before"]["drivers"])
+        path = saved[race["year"], race["round"]]
+        laps = race_data.read_race(path, telemetry=False).laps
+        starts = starting_tyres(laps, race["before"]["drivers"])
         if len(starts) < 10:
             raise ValueError(f"{race['year']} {race['event']}: only {len(starts)} starting tyres")
         keep = {key: race[key] for key in ("year", "round", "event", "before", "ctx")}

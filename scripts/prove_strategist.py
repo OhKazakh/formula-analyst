@@ -85,6 +85,8 @@ def app_plans(laps, wear: np.ndarray, total: int, start: int) -> list[dict[int, 
         for c, n in enumerate(NAMES)
     )
     loss = strategy.pit_loss(strategy.pit_stops(laps))
+    if loss is None:  # nobody stopped at racing speed, so the app has no plans either
+        return []
     return orders(strategy.plans(curves, offsets, total, loss), total, start)
 
 
