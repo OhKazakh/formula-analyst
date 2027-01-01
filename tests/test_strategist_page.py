@@ -1,5 +1,7 @@
 import json
 import re
+import subprocess
+import sys
 import zlib
 from types import SimpleNamespace
 
@@ -540,3 +542,9 @@ def test_the_driver_you_picked_stays_when_the_race_changes(app):
     assert test.session_state[strategist_page.LAST_DRIVER] == "D99"
     test.selectbox[0].select("D7").run()
     assert test.session_state[strategist_page.LAST_DRIVER] == "D7"
+
+
+def test_the_app_starts_without_scikit_learn():
+    """The live app has only requirements.txt, and one missing package takes down every page."""
+    code = "import sys; sys.modules['sklearn'] = None; import views.pages"
+    subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, timeout=60)

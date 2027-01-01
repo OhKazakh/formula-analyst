@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src import analysis, degradation, model, predictions, races, seasons, strategy
+from src import analysis, degradation, predictions, races, seasons, strategy
 
 SOFT, MEDIUM, HARD, WET = range(4)
 # 2018 still had seven names; these are the nearest of today's three.
@@ -495,6 +495,8 @@ def flat_wear() -> np.ndarray:
 
 def wear_table(tyre_laps: pd.DataFrame, year: int, location: str) -> np.ndarray:
     """The tyre model's curves for a race, fitted on `tyre_laps`, which must all be earlier."""
+    from src import model  # needs scikit-learn, which the live app doesn't install
+
     if tyre_laps["Race"].nunique() < 10:
         return flat_wear()
     fitted = model.pipeline().fit(tyre_laps[model.FEATURES], tyre_laps["Loss"])
@@ -834,6 +836,8 @@ def build(root: Path = races.DATA_DIR) -> Path:
 
     shortcut: an older race downloaded again by hand keeps its chances; delete the file to redo all.
     """
+    from src import model  # needs scikit-learn, which the live app doesn't install
+
     saved, table = weekends(root)
     scored = predictions.all_race_results(root).dropna(subset=["Position"])
     scored = set(zip(scored["Year"], scored["Round"], strict=True))
